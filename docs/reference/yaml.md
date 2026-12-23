@@ -44,6 +44,7 @@ guide is in [`guide-text.ts`](../../src/extension/guide-text.ts).
 ## Authoring sequence
 
 Validate with `loadmaster_validate`, propose with `loadmaster_propose`, and
-inspect the graph, semantic diff, and Capability & Contract Audit in the
-canvas. Human review chooses **Approve & Save** or **Approve & Launch**.
+inspect the graph, proposed changes, and **Capabilities** in the
+canvas. **Approve & Save** saves without running. **Approve & Start…** opens
+the input form; **Approve & Start** confirms the launch.
 Proposal validation does not start a run.

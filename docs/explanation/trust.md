@@ -7,7 +7,7 @@ PR text remain untrusted data, even when presented by a trusted workflow.
 ## Review before authorizing
 
 Agent-authored YAML passes through validation and a visual proposal.
-The Capability & Contract Audit summarizes what the workflow can do.
+The **Capabilities** section summarizes what the workflow can do.
 Human-only gates require direct user confirmation; an agent cannot complete
 them through `loadmaster_complete_stage` or bypass them with raw Resume.
 

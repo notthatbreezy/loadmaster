@@ -27,17 +27,17 @@ flowchart LR
 [`session-wake.yaml`](../workflows/session-wake.yaml) is a helper you can call from another workflow to send an update to the Copilot session that started it.
 
 ```text
-Propose a workflow composing session-wake@1 with supplied PR context and a
-report-only promptTemplate. Validate it and show the graph; do not launch it.
+Draft a workflow that uses session-wake@1 to tell me in chat when a pull
+request changes. Report only. Show the diagram without starting the workflow.
 ```
 
-Render a prompt, deliver it through the durable outbox, and return success or failure.
+The helper sends the update to the original session and reports whether delivery succeeded.
 
 ```mermaid
 flowchart LR
-  A[Upstream context] --> B[Render and deliver prompt]
-  B -->|Receipt| C[Return cursor]
-  B -->|Error| D[Fail]
+  A[Change details] --> B[Send update to chat]
+  B -->|Delivered| C[Confirm delivery]
+  B -->|Error| D[Report failure]
 ```
 
 ## PR Review Watch

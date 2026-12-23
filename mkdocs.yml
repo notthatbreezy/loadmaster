@@ -21,6 +21,7 @@ nav:
   - Tutorials:
       - Complete your first run: tutorials/first-run.md
   - How-to guides:
+      - Create your own workflow: how-to/create-workflow.md
       - Watch a pull request: how-to/watch-pr.md
       - Manage a PR portfolio: how-to/portfolio.md
       - Save plans and review findings: how-to/lifecycle-reports.md

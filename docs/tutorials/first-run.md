@@ -12,21 +12,18 @@ Workflows. You need no repository, GitHub authentication, or additional agents.
 
 ## Start the teaching workflow
 
-Ask Copilot:
+Ask Copilot to open **Loadmaster Workflows**. In the **Workflow** tab,
+select **Getting Started** and inspect the diagram. Choose **Start Run…**
+to open the form.
 
-```text
-Open Loadmaster Workflows and launch getting-started with topic
-"How a state machine works" and mode "example".
-```
-
-In the canvas, inspect the graph and start the run. If Copilot opens the catalog
-instead, select **Getting Started** and enter those inputs in **Start Run**.
-The run asks your owning session to explain the topic. You should see a short
-explanation and one concrete example in chat.
+Leave **Topic to Learn** set to `How a state machine works` and **Teaching
+Format** set to `example`. Choose **Start Run**. Read the short explanation
+and concrete example that Copilot posts in chat.
 
 ## Request a revision
 
-When **Review Your Explanation** appears, enter:
+In **Run History**, open **Review Gate…** for this run. Under
+**Review Your Explanation**, enter this feedback in **Handoff Note (optional)**:
 
 ```text
 Use a traffic light as the example.
@@ -38,10 +35,10 @@ You should now see the traffic-light example.
 
 ## Approve and inspect
 
-Select **Approve & Finish** on the checkpoint. This is a human-only gate:
+Open **Review Gate…** again and select **Approve & Finish**. This is a human-only gate:
 Copilot cannot approve it for you.
 
-Open run history and select this run. It should have status `succeeded`, with
+Select the completed run in **Run History**. It should have status `succeeded`, with
 your topic, mode, and approved draft in its structured output. The recorded
 visits show the explanation, revision loop, and final approval. If the session
 reports a blocker, the run fails explicitly; use [troubleshooting](../how-to/troubleshoot.md).

@@ -4,13 +4,18 @@ Use history to inspect the failed visit before retrying. Keep the exact error,
 run ID, state ID, and relevant input fields; redact private prompts, URLs, and
 credentials before sharing them.
 
-## Plugin installed but canvas unavailable
+## Check host compatibility
 
-Restart Copilot or reload extensions and enable one Loadmaster provider.
-The host must expose `createCanvas`, `joinSession`, and `defineWorkflow` from
-the GitHub or Microsoft extension SDK namespace. Missing exports or
-initialization failures are explicit. A successful marketplace install alone
-does not establish API compatibility.
+Check that your Copilot app supports Canvas Extensions and experimental
+Dynamic Workflows. After installing Loadmaster, restart Copilot or reload
+extensions and ask it to open **Loadmaster Workflows**. You should see the
+workflow catalog, including **Getting Started** on a new installation.
+
+If you see **Unsupported Copilot host**, check that Canvas Extensions are
+enabled and read the rest of the error. The host must provide the GitHub or
+Microsoft extension SDK with `createCanvas`, `joinSession`, and `defineWorkflow`.
+If the SDK or a named function is missing, update or switch to a host that
+provides those APIs, then reload extensions.
 
 ## Task waiting or human checkpoint pending
 

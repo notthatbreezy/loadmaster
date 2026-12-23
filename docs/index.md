@@ -20,6 +20,7 @@ without a repository.
 |---|---|
 | Set up Loadmaster in Copilot | [Installation](../README.md#installation) |
 | Choose a workflow and try a sample prompt | [Six built-in workflows](starters.md) |
+| Turn a task you repeat into a reusable set of steps | [Create your own workflow](how-to/create-workflow.md) |
 | Practice asking for a revision and approving the result | [Complete your first run](tutorials/first-run.md) |
 | Get updates without posting to GitHub | [Watch a pull request](how-to/watch-pr.md) |
 | Track several pull requests in one place | [Monitor multiple pull requests](how-to/portfolio.md) |

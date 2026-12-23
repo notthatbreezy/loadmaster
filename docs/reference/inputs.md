@@ -77,6 +77,11 @@ Failures are isolated per PR. Unknown readiness never reports ready.
 | `monitoringMode` | `standalone`; optional `portfolio` |
 | `portfolioCoordinatorSessionId` | Required in portfolio mode; optional `portfolioRunId` identifies an active run |
 | `prWatchPollMinutes` | 30; 0.25–1440 |
+| `reviewOutputInstructions` | Optional free text, up to 3,000 characters. Omit it or leave it blank to let the session choose how to present the work. |
+
+Partial or stage-specific instructions apply only to the details you specify.
+The session still references local evidence. Reporting preferences never
+authorize publication or pull request updates.
 
 Compatibility aliases: `issueUrl` for `issueRef`, `roughIdea` for `brief`, and
 `modelPool` for `reviewModels`.
