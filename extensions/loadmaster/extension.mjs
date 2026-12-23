@@ -17119,11 +17119,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants);
+          this.rhs = optimizeExpr(this.rhs, names, constants2);
         return this;
       }
       get names() {
@@ -17140,10 +17140,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants);
+        this.rhs = optimizeExpr(this.rhs, names, constants2);
         return this;
       }
       get names() {
@@ -17204,8 +17204,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants) {
-        this.code = optimizeExpr(this.code, names, constants);
+      optimizeNames(names, constants2) {
+        this.code = optimizeExpr(this.code, names, constants2);
         return this;
       }
       get names() {
@@ -17234,12 +17234,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants))
+          if (n.optimizeNames(names, constants2))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -17292,12 +17292,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         var _a;
-        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants);
-        if (!(super.optimizeNames(names, constants) || this.else))
+        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants2);
+        if (!(super.optimizeNames(names, constants2) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants);
+        this.condition = optimizeExpr(this.condition, names, constants2);
         return this;
       }
       get names() {
@@ -17320,10 +17320,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants) {
-        if (!super.optimizeNames(names, constants))
+      optimizeNames(names, constants2) {
+        if (!super.optimizeNames(names, constants2))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants);
+        this.iteration = optimizeExpr(this.iteration, names, constants2);
         return this;
       }
       get names() {
@@ -17359,10 +17359,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants) {
-        if (!super.optimizeNames(names, constants))
+      optimizeNames(names, constants2) {
+        if (!super.optimizeNames(names, constants2))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants);
+        this.iterable = optimizeExpr(this.iterable, names, constants2);
         return this;
       }
       get names() {
@@ -17404,11 +17404,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         var _a, _b;
-        super.optimizeNames(names, constants);
-        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants);
+        super.optimizeNames(names, constants2);
+        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants2);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants2);
         return this;
       }
       get names() {
@@ -17709,7 +17709,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants) {
+    function optimizeExpr(expr, names, constants2) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -17724,14 +17724,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants[n.str];
+        const c = constants2[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants2[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -23996,8 +23996,22 @@ async function loadHostSdk(importer = (specifier) => import(specifier)) {
 }
 
 // src/storage/migrate-legacy.ts
-import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync3, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3, readdirSync as readdirSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { createHash as createHash4, randomBytes as randomBytes2 } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  copyFileSync,
+  existsSync as existsSync3,
+  fsyncSync,
+  linkSync,
+  lstatSync as lstatSync2,
+  mkdirSync as mkdirSync3,
+  openSync,
+  readFileSync as readFileSync3,
+  readSync,
+  readdirSync as readdirSync2,
+  unlinkSync
+} from "node:fs";
 import { dirname, join as join3, relative, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/storage/catalog.ts
@@ -26858,14 +26872,92 @@ function versionMatches(actual, requested) {
   return false;
 }
 
-// src/storage/migrate-legacy.ts
-function readJournal(file) {
-  if (!existsSync3(file)) return { version: 1, complete: false, copied: {} };
-  const raw = JSON.parse(readFileSync3(file, "utf8"));
-  if (!raw || typeof raw !== "object" || !("version" in raw) || raw.version !== 1 || !("complete" in raw) || typeof raw.complete !== "boolean" || !("copied" in raw) || !raw.copied || typeof raw.copied !== "object" || Array.isArray(raw.copied) || Object.values(raw.copied).some((v) => typeof v !== "string" || !/^[a-f0-9]{64}$/.test(v))) {
-    throw new Error("Invalid Loadmaster legacy migration journal; preserve it and resolve manually before restarting.");
+// src/storage/initialization-lock.ts
+import { createHash as createHash3 } from "node:crypto";
+import { mkdirSync as mkdirSync2, realpathSync } from "node:fs";
+import { createServer } from "node:net";
+import { performance } from "node:perf_hooks";
+import { toNamespacedPath } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+async function tryAcquire(port) {
+  const server = createServer((socket) => socket.destroy());
+  return new Promise((resolve4, reject) => {
+    server.once("error", (error) => {
+      if (error.code === "EADDRINUSE") resolve4(null);
+      else reject(error);
+    });
+    server.listen({ host: "127.0.0.1", port, exclusive: true }, () => resolve4(server));
+  });
+}
+async function withInitializationLock(home, initialize, timeoutMs = 3e4) {
+  mkdirSync2(home, { recursive: true });
+  const realHome = realpathSync(home);
+  const canonicalHome = process.platform === "win32" ? toNamespacedPath(realHome).toLowerCase() : realHome;
+  const digest = createHash3("sha256").update(canonicalHome).digest();
+  const port = 1e4 + digest.readUInt32BE(0) % 2e4;
+  const deadline = performance.now() + timeoutMs;
+  let owner = null;
+  while (!owner) {
+    owner = await tryAcquire(port);
+    if (owner) break;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      throw new Error(`Timed out waiting for Loadmaster initialization for this Copilot home. Its loopback lock port ${port} is busy; an active owner is never displaced. Retry after the other initialization or local listener exits.`);
+    }
+    await delay(Math.min(100, remaining));
   }
-  return { version: 1, complete: raw.complete, copied: Object.fromEntries(Object.entries(raw.copied)) };
+  const acquired = owner;
+  try {
+    return await initialize();
+  } finally {
+    await new Promise((resolve4, reject) => acquired.close((error) => error ? reject(error) : resolve4()));
+  }
+}
+
+// src/storage/migrate-legacy.ts
+var DIGEST_RE = /^[a-f0-9]{64}$/;
+var STAGE_NAME_RE = /^\.loadmaster-migrate-[a-f0-9]{32}\.tmp$/;
+function dataPath(raw) {
+  const normalized = raw.replace(/\\/g, "/").replace(/^(?:extensions\/loadmaster|loadmaster-legacy)\//, "");
+  const parts = normalized.split("/");
+  if (!["workflows", "artifacts", "playbooks"].includes(parts[0] ?? "") || parts.length < 2 || parts.some((part) => !part || part === "." || part === ".." || part.includes(":"))) {
+    throw new Error(`Invalid destination-relative path in Loadmaster legacy migration journal: ${raw}.`);
+  }
+  return normalized;
+}
+function invalidJournal() {
+  throw new Error("Invalid Loadmaster legacy migration journal; preserve it and resolve manually before restarting.");
+}
+function readJournal(file) {
+  if (!existsSync3(file)) return { phase: "copying", copied: /* @__PURE__ */ new Map() };
+  const raw = JSON.parse(readFileSync3(file, "utf8"));
+  if (!raw || typeof raw !== "object" || !("version" in raw) || raw.version !== 1 && raw.version !== 2 || !("copied" in raw) || !raw.copied || typeof raw.copied !== "object" || Array.isArray(raw.copied)) invalidJournal();
+  const copied = /* @__PURE__ */ new Map();
+  for (const [key, digest] of Object.entries(raw.copied)) {
+    if (typeof digest !== "string" || !DIGEST_RE.test(digest)) invalidJournal();
+    const path4 = dataPath(key);
+    const previous = copied.get(path4);
+    if (previous && previous !== digest) invalidJournal();
+    copied.set(path4, digest);
+  }
+  const phase = raw.version === 1 ? "complete" in raw && typeof raw.complete === "boolean" ? raw.complete ? "complete" : "copying" : invalidJournal() : "phase" in raw && (raw.phase === "copying" || raw.phase === "complete") ? raw.phase : invalidJournal();
+  if (phase === "complete") {
+    if ("staged" in raw) invalidJournal();
+    return [...copied.keys()].some((path4) => !path4.startsWith("playbooks/")) ? { phase, copied } : { phase: "copying", copied };
+  }
+  if (!("staged" in raw)) return { phase, copied };
+  const staged = raw.staged;
+  if (!staged || typeof staged !== "object" || !("path" in staged) || typeof staged.path !== "string" || !("digest" in staged) || typeof staged.digest !== "string" || !DIGEST_RE.test(staged.digest) || !("fileName" in staged) || typeof staged.fileName !== "string" || !STAGE_NAME_RE.test(staged.fileName)) invalidJournal();
+  return { phase, copied, staged: { path: dataPath(staged.path), digest: staged.digest, fileName: staged.fileName } };
+}
+function writeJournal(file, journal) {
+  atomicWriteFile(file, `${JSON.stringify({
+    version: 2,
+    phase: journal.phase,
+    copied: Object.fromEntries(journal.copied),
+    ...journal.phase === "copying" && journal.staged ? { staged: journal.staged } : {}
+  }, null, 2)}
+`);
 }
 function assertNoLinks(home, target) {
   const root = resolve3(home);
@@ -26874,28 +26966,79 @@ function assertNoLinks(home, target) {
   let current = full;
   while (true) {
     const stat = lstatSync2(current, { throwIfNoEntry: false });
-    if (stat?.isSymbolicLink()) {
-      throw new Error(`Refusing legacy migration through symbolic link: ${current}`);
-    }
-    if (current !== full && stat && !stat.isDirectory()) {
-      throw new Error(`Legacy migration requires a directory at ${current}.`);
-    }
+    if (stat?.isSymbolicLink()) throw new Error(`Refusing legacy migration through symbolic link: ${current}`);
+    if (current !== full && stat && !stat.isDirectory()) throw new Error(`Legacy migration requires a directory at ${current}.`);
     if (current === root) break;
     current = dirname(current);
   }
 }
-function migrateLegacyData(home = getDefaultCopilotHome()) {
+function fileDigest(file) {
+  const hash = createHash4("sha256");
+  const fd = openSync(file, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let bytes;
+    while ((bytes = readSync(fd, buffer)) > 0) hash.update(buffer.subarray(0, bytes));
+    return hash.digest("hex");
+  } finally {
+    closeSync(fd);
+  }
+}
+function conflict(path4) {
+  throw new Error(`Legacy migration conflict at ${path4}. Both copies are preserved; reconcile them before restarting Loadmaster.`);
+}
+function targetMatches(home, target, path4, digest) {
+  assertNoLinks(home, target);
+  if (!existsSync3(target)) return false;
+  if (!lstatSync2(target).isFile() || fileDigest(target) !== digest) conflict(path4);
+  return true;
+}
+function publish(home, stage, target, path4, digest) {
+  if (targetMatches(home, target, path4, digest)) return;
+  try {
+    linkSync(stage, target);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+      if (targetMatches(home, target, path4, digest)) return;
+    }
+    throw new Error(`Cannot atomically publish legacy data at ${path4}. The data filesystem must support sibling hard links; original and staged bytes are preserved.`, { cause: error });
+  }
+}
+function migrateUnderLock(home) {
   const destinationRoot = join3(home, "loadmaster");
   const journalPath = join3(destinationRoot, ".legacy-migration.json");
   assertNoLinks(home, journalPath);
-  const journal = readJournal(journalPath);
-  if (journal.complete) return;
+  let journal = readJournal(journalPath);
+  if (journal.phase === "complete") return;
+  let interruptedPath;
+  if (journal.staged) {
+    const { path: path4, digest, fileName } = journal.staged;
+    const target = join3(destinationRoot, ...path4.split("/"));
+    const stage = join3(dirname(target), fileName);
+    assertNoLinks(home, stage);
+    const stageExists = existsSync3(stage);
+    const completeStage = stageExists && lstatSync2(stage).isFile() && fileDigest(stage) === digest;
+    if (targetMatches(home, target, path4, digest) || completeStage) {
+      publish(home, stage, target, path4, digest);
+      journal.copied.set(path4, digest);
+    } else {
+      interruptedPath = path4;
+    }
+    if (stageExists) {
+      if (!lstatSync2(stage).isFile()) throw new Error(`Invalid owned migration staging file: ${stage}`);
+      unlinkSync(stage);
+    }
+    if (!interruptedPath) {
+      journal = { phase: "copying", copied: journal.copied };
+      writeJournal(journalPath, journal);
+    }
+  }
   const sources = [join3(home, "extensions", "loadmaster"), join3(home, "loadmaster-legacy")];
   const plan = /* @__PURE__ */ new Map();
-  let found = false;
-  for (const source of sources) {
-    assertNoLinks(home, source);
-    for (const name of ["workflows", "artifacts", "playbooks"]) {
+  let hasLegacyData = [...journal.copied.keys()].some((path4) => !path4.startsWith("playbooks/"));
+  for (const name of ["workflows", "artifacts", "playbooks"]) {
+    if (name === "playbooks" && !hasLegacyData) continue;
+    for (const source of sources) {
       let scan2 = function(dir) {
         assertNoLinks(home, dir);
         for (const entry of readdirSync2(dir, { withFileTypes: true })) {
@@ -26906,51 +27049,76 @@ function migrateLegacyData(home = getDefaultCopilotHome()) {
             continue;
           }
           if (!entry.isFile()) throw new Error(`Unsupported legacy data entry: ${file}`);
-          const name2 = relative(source, file);
-          const key = relative(home, file);
-          if (Object.hasOwn(journal.copied, key)) continue;
-          const bytes = readFileSync3(file);
-          const digest = createHash3("sha256").update(bytes).digest("hex");
-          const previous = plan.get(name2);
-          if (previous && previous.digest !== digest) throw new Error(`Conflicting legacy copies of ${name2}; preserve both and reconcile before restarting.`);
-          if (previous) previous.keys.push(key);
-          else plan.set(name2, { bytes, digest, keys: [key] });
+          if (name !== "playbooks") hasLegacyData = true;
+          const path4 = dataPath(relative(source, file));
+          if (journal.copied.has(path4)) continue;
+          const digest = fileDigest(file);
+          const previous = plan.get(path4);
+          if (previous && previous.digest !== digest) throw new Error(`Conflicting legacy copies of ${path4}; preserve both and reconcile before restarting.`);
+          plan.set(path4, { source: file, digest });
         }
       };
       var scan = scan2;
+      assertNoLinks(home, source);
       const dataDir = join3(source, name);
       if (!existsSync3(dataDir)) continue;
-      found = true;
       scan2(dataDir);
     }
   }
-  if (!found) return;
-  for (const [name, { bytes }] of plan) {
-    const target = join3(destinationRoot, name);
+  if (interruptedPath && !plan.has(interruptedPath)) {
+    throw new Error(`Interrupted migration of ${interruptedPath} requires its original data at a supported legacy location. Existing data is preserved.`);
+  }
+  if (!hasLegacyData) return;
+  for (const [path4, { digest }] of plan) {
+    targetMatches(home, join3(destinationRoot, ...path4.split("/")), path4, digest);
+  }
+  mkdirSync3(destinationRoot, { recursive: true });
+  function copyEntry(path4, source, digest) {
+    const target = join3(destinationRoot, ...path4.split("/"));
+    mkdirSync3(dirname(target), { recursive: true });
     assertNoLinks(home, target);
-    if (existsSync3(target) && (!lstatSync2(target).isFile() || !readFileSync3(target).equals(bytes))) {
-      throw new Error(`Legacy migration conflict at ${name}. Both copies are preserved; reconcile them before restarting Loadmaster.`);
+    if (!targetMatches(home, target, path4, digest)) {
+      const fileName = `.loadmaster-migrate-${randomBytes2(16).toString("hex")}.tmp`;
+      const stage = join3(dirname(target), fileName);
+      journal = { phase: "copying", copied: journal.copied, staged: { path: path4, digest, fileName } };
+      writeJournal(journalPath, journal);
+      copyFileSync(source, stage, constants.COPYFILE_EXCL);
+      if (fileDigest(stage) !== digest) throw new Error(`Legacy source changed while copying ${path4}; preserve it and retry after edits stop.`);
+      const fd = openSync(stage, "r+");
+      try {
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      publish(home, stage, target, path4, digest);
+      unlinkSync(stage);
     }
+    journal.copied.set(path4, digest);
+    journal = { phase: "copying", copied: journal.copied };
+    writeJournal(journalPath, journal);
   }
-  mkdirSync2(destinationRoot, { recursive: true });
-  for (const [name, { bytes, digest, keys }] of plan) {
-    const target = join3(destinationRoot, name);
-    mkdirSync2(dirname(target), { recursive: true });
-    assertNoLinks(home, target);
-    if (!existsSync3(target)) writeFileSync2(target, bytes, { flag: "wx" });
-    else if (!readFileSync3(target).equals(bytes)) throw new Error(`Legacy migration conflict at ${name}.`);
-    for (const key of keys) journal.copied[key] = digest;
-    atomicWriteFile(journalPath, `${JSON.stringify(journal, null, 2)}
-`);
+  if (interruptedPath) {
+    const interrupted = plan.get(interruptedPath);
+    if (!interrupted) throw new Error(`Missing interrupted migration source for ${interruptedPath}.`);
+    copyEntry(interruptedPath, interrupted.source, interrupted.digest);
+    plan.delete(interruptedPath);
   }
-  journal.complete = true;
-  atomicWriteFile(journalPath, `${JSON.stringify(journal, null, 2)}
-`);
+  for (const [path4, { source, digest }] of plan) copyEntry(path4, source, digest);
+  writeJournal(journalPath, { phase: "complete", copied: journal.copied });
+}
+async function initializeCatalog(options) {
+  const home = options.home ?? getDefaultCopilotHome();
+  return withInitializationLock(home, () => {
+    migrateUnderLock(home);
+    const catalog = new WorkflowCatalog({ globalDir: getGlobalCatalogDir(home), workspaceDir: options.workspaceDir });
+    catalog.seedBundledWorkflows(options.bundledWorkflowsDir);
+    return catalog;
+  });
 }
 
 // src/actions/github-pr.ts
 import { execFile } from "node:child_process";
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 var HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 var ENTERPRISE_CLOUD_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ghe\.com$/i;
 var SLUG_RE = /^[A-Za-z0-9._-]+$/;
@@ -27358,7 +27526,7 @@ function computeDiscussionFingerprint(params) {
       const id = String(item.id ?? "");
       const ts = item.updated_at ?? item.submitted_at ?? "";
       const state = item.state ?? "";
-      const bodyHash = createHash4("sha256").update(String(item.body ?? ""), "utf8").digest("hex").slice(0, 12);
+      const bodyHash = createHash5("sha256").update(String(item.body ?? ""), "utf8").digest("hex").slice(0, 12);
       entries.push(`${prefix}:${id}:${ts}:${state}:${bodyHash}`);
     }
   };
@@ -27369,7 +27537,7 @@ function computeDiscussionFingerprint(params) {
     entries.push(`rt:${thread.id}:${thread.isResolved ? "1" : "0"}`);
   }
   entries.sort();
-  return createHash4("sha256").update(entries.join("\n"), "utf8").digest("hex").slice(0, 20);
+  return createHash5("sha256").update(entries.join("\n"), "utf8").digest("hex").slice(0, 20);
 }
 async function fetchPullRequestHead(prUrl, client, signal, allowedHosts) {
   const parsedUrl = parsePullRequestUrl(prUrl, allowedHosts);
@@ -27495,7 +27663,7 @@ async function fetchCommitCiStatus(host, owner, repo, headSha, client, signal) {
       ciState = "none";
     }
     fpEntries.sort();
-    const hash = createHash4("sha256").update(`${ciState}
+    const hash = createHash5("sha256").update(`${ciState}
 ${fpEntries.join("\n")}`, "utf8").digest("hex").slice(0, 16);
     return { ciState, ciFingerprint: `${ciState}:${hash}` };
   } catch {
@@ -27725,7 +27893,7 @@ async function pollPullRequest(params, client, signal, retryOptions) {
 }
 
 // src/engine/interpreter.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 
 // src/definition/bindings.ts
 function isPointerBind(value) {
@@ -27861,12 +28029,12 @@ function deepEqualJson(a, b) {
 }
 
 // src/actions/portfolio-watch.ts
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 var DEFAULT_MAX_CONCURRENT_POLLS = 3;
 var MAX_ALLOWED_CONCURRENT_POLLS = 5;
 var MIN_WAIT_SECONDS = 1;
 function computeStableEventId(params) {
-  const urlHash = createHash5("sha256").update(params.canonicalUrl.toLowerCase(), "utf8").digest("hex").slice(0, 10);
+  const urlHash = createHash6("sha256").update(params.canonicalUrl.toLowerCase(), "utf8").digest("hex").slice(0, 10);
   const payload = [
     params.canonicalUrl.toLowerCase(),
     [...params.eventTypes].sort().join(","),
@@ -27877,7 +28045,7 @@ function computeStableEventId(params) {
     params.readinessState ?? "",
     params.retiredReason ?? ""
   ].join("|");
-  const sigHash = createHash5("sha256").update(payload, "utf8").digest("hex").slice(0, 16);
+  const sigHash = createHash6("sha256").update(payload, "utf8").digest("hex").slice(0, 16);
   return `pr-event:${urlHash}:${sigHash}`;
 }
 function evaluateTargetTransitions(target, snapshot, signals) {
@@ -29647,7 +29815,7 @@ var AGENT_POOL_REVIEWER_SCHEMA = {
   }
 };
 function computeStageToken(runId, visitKey) {
-  return createHash6("sha256").update(`stage:${runId}:${visitKey}`, "utf8").digest("hex").slice(0, 16);
+  return createHash7("sha256").update(`stage:${runId}:${visitKey}`, "utf8").digest("hex").slice(0, 16);
 }
 function resolveRootStateIdForPath(submachinePath, stateId) {
   if (submachinePath === "root" || !submachinePath.startsWith("root/")) {
@@ -31098,7 +31266,7 @@ ${JSON.stringify(resolvedOutputSchema, null, 2)}
 }
 
 // src/storage/portfolio-store.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4 } from "node:fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync4 } from "node:fs";
 import { join as join4 } from "node:path";
 var MIN_POLL_MINUTES = 0.25;
 var MAX_POLL_MINUTES = 1440;
@@ -31329,7 +31497,7 @@ var PortfolioStore = class {
     }
   }
   save(state) {
-    mkdirSync3(this.dir, { recursive: true });
+    mkdirSync4(this.dir, { recursive: true });
     atomicWriteFile(this.filePath(state.runId), JSON.stringify(state, null, 2));
   }
   /**
@@ -31645,7 +31813,7 @@ function summarizePortfolioState(state) {
 }
 
 // src/storage/trace-store.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync4, readdirSync as readdirSync3, readFileSync as readFileSync5 } from "node:fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync5, readdirSync as readdirSync3, readFileSync as readFileSync5 } from "node:fs";
 import { join as join5 } from "node:path";
 var MAX_PR_LABEL_LEN = 64;
 function formatPrUrlLabel(rawUrl) {
@@ -31836,7 +32004,7 @@ var TraceStore = class {
   listeners = /* @__PURE__ */ new Set();
   constructor(dir) {
     this.dir = dir;
-    mkdirSync4(this.dir, { recursive: true });
+    mkdirSync5(this.dir, { recursive: true });
     this.portfolioStore = new PortfolioStore(this.dir);
   }
   getDirectory() {
@@ -34875,12 +35043,11 @@ async function main() {
     canvases: { definitions: [loadmasterCanvas] },
     tools: { definitions: tools }
   });
-  migrateLegacyData();
-  const catalog = new WorkflowCatalog({
+  const { bundledWorkflowsDir, bundledPlaybooksDir } = resolveAssetDirs(__dirname);
+  const catalog = await initializeCatalog({
+    bundledWorkflowsDir,
     workspaceDir: session.workspacePath ? path3.join(session.workspacePath, ".loadmaster", "workflows") : void 0
   });
-  const { bundledWorkflowsDir, bundledPlaybooksDir } = resolveAssetDirs(__dirname);
-  catalog.seedBundledWorkflows(bundledWorkflowsDir);
   const playbooks = new ReviewPlaybookStore(bundledPlaybooksDir);
   const traceStore = new TraceStore(resolveSessionTraceDir(session.sessionId, session.workspacePath));
   traceStore.subscribe((_runId, trace) => {

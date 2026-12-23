@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadHostSdk } from "../src/extension/host-sdk.js";
 import { getGlobalCatalogDir, WorkflowCatalog } from "../src/storage/catalog.js";
-import { migrateLegacyData } from "../src/storage/migrate-legacy.js";
+import { initializeCatalog } from "../src/storage/migrate-legacy.js";
 
 const homes: string[] = [];
 function makeHome() {
@@ -19,12 +19,17 @@ function put(home: string, name: string, text: string) {
   fs.writeFileSync(file, text);
   return file;
 }
+function initialize(home: string) {
+  const bundledWorkflowsDir = path.join(home, "empty-seeds");
+  fs.mkdirSync(bundledWorkflowsDir, { recursive: true });
+  return initializeCatalog({ home, bundledWorkflowsDir });
+}
 afterEach(() => {
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
 
 describe("Marketplace data durability", () => {
-  it("migrates a disabled/moved install, revisions, seed manifest, traces, portfolios and custom playbooks without deleting originals or resurrecting data", () => {
+  it("migrates a disabled/moved install, revisions, seed manifest, traces, portfolios and custom playbooks without deleting originals or resurrecting data", async () => {
     const home = makeHome();
     const files = [
       "workflows/custom.yaml",
@@ -34,32 +39,33 @@ describe("Marketplace data durability", () => {
       "artifacts/sessions/session-1/runs/run-1.portfolio.json",
       "playbooks/custom/notes.md",
     ];
-    for (const name of files) put(home, path.join("loadmaster-legacy", name), name);
-    migrateLegacyData(home);
+    const content = (name: string) => name.endsWith(".bundled-digests.json") ? "{}" : name;
+    for (const name of files) put(home, path.join("loadmaster-legacy", name), content(name));
+    await initialize(home);
     expect(getGlobalCatalogDir(home)).toBe(path.join(home, "loadmaster", "workflows"));
     for (const name of files) {
-      expect(fs.readFileSync(path.join(home, "loadmaster", name), "utf8")).toBe(name);
-      expect(fs.readFileSync(path.join(home, "loadmaster-legacy", name), "utf8")).toBe(name);
+      expect(fs.readFileSync(path.join(home, "loadmaster", name), "utf8")).toBe(content(name));
+      expect(fs.readFileSync(path.join(home, "loadmaster-legacy", name), "utf8")).toBe(content(name));
     }
     fs.unlinkSync(path.join(home, "loadmaster", files[0]!));
     put(home, path.join("loadmaster", files[3]!), "edited");
-    migrateLegacyData(home);
+    await initialize(home);
     expect(fs.existsSync(path.join(home, "loadmaster", files[0]!))).toBe(false);
     expect(fs.readFileSync(path.join(home, "loadmaster", files[3]!), "utf8")).toBe("edited");
   });
 
-  it("preflights existing destination conflicts before copying or seeding", () => {
+  it("preflights existing destination conflicts before copying or seeding", async () => {
     const home = makeHome();
     put(home, "extensions/loadmaster/workflows/a.yaml", "legacy a");
     put(home, "extensions/loadmaster/workflows/z.yaml", "legacy z");
     put(home, "loadmaster/workflows/z.yaml", "new z");
-    expect(() => migrateLegacyData(home)).toThrow(/conflict.*z.yaml/i);
+    await expect(initialize(home)).rejects.toThrow(/conflict.*z.yaml/i);
     expect(fs.existsSync(path.join(home, "loadmaster", "workflows", "a.yaml"))).toBe(false);
     expect(fs.readFileSync(path.join(home, "loadmaster", "workflows", "z.yaml"), "utf8")).toBe("new z");
     expect(fs.existsSync(path.join(home, "loadmaster", ".legacy-migration.json"))).toBe(false);
   });
 
-  it("resumes an interrupted migration without overwriting a copied file subsequently edited by the user", () => {
+  it("resumes an interrupted migration without overwriting a copied file subsequently edited by the user", async () => {
     const home = makeHome();
     const key = path.join("extensions", "loadmaster", "workflows", "a.yaml");
     put(home, key, "original");
@@ -69,29 +75,83 @@ describe("Marketplace data durability", () => {
       version: 1, complete: false,
       copied: { [key]: createHash("sha256").update("original").digest("hex") },
     }));
-    migrateLegacyData(home);
+    await initialize(home);
     expect(fs.readFileSync(path.join(home, "loadmaster", "workflows", "a.yaml"), "utf8")).toBe("user edit");
     expect(fs.readFileSync(path.join(home, "loadmaster", "artifacts", "sessions", "s", "runs", "r.portfolio.json"), "utf8")).toBe("portfolio");
   });
 
-  it("rejects inconsistent legacy locations and damaged journals without changing user data", () => {
+  it("rejects inconsistent legacy locations and damaged journals without changing user data", async () => {
     const home = makeHome();
     put(home, "extensions/loadmaster/workflows/custom.yaml", "first");
     put(home, "loadmaster-legacy/workflows/custom.yaml", "second");
-    expect(() => migrateLegacyData(home)).toThrow(/Conflicting legacy copies/);
+    await expect(initialize(home)).rejects.toThrow(/Conflicting legacy copies/);
     put(home, "loadmaster/.legacy-migration.json", '{"version":1,"complete":"yes","copied":{}}');
-    expect(() => migrateLegacyData(home)).toThrow(/Invalid.*journal/);
+    await expect(initialize(home)).rejects.toThrow(/Invalid.*journal/);
     expect(fs.existsSync(path.join(home, "loadmaster", "workflows"))).toBe(false);
   });
 
-  it("refuses redirected legacy or destination data directories without writing outside the home", () => {
+  it("refuses redirected legacy or destination data directories without writing outside the home", async () => {
     const home = makeHome();
     const other = makeHome();
     put(home, "extensions/loadmaster/workflows/custom.yaml", "legacy");
     fs.mkdirSync(path.join(home, "loadmaster"), { recursive: true });
     fs.symlinkSync(other, path.join(home, "loadmaster", "workflows"), process.platform === "win32" ? "junction" : "dir");
-    expect(() => migrateLegacyData(home)).toThrow(/symbolic link/);
+    await expect(initialize(home)).rejects.toThrow(/symbolic link/);
     expect(fs.readdirSync(other)).toEqual([]);
+  });
+
+  it("normalizes interrupted receipts across source moves and separators without restoring deleted or colliding with edited targets", async () => {
+    const home = makeHome();
+    const copied = {
+      "extensions\\loadmaster\\workflows\\edited.yaml": createHash("sha256").update("original edit").digest("hex"),
+      "loadmaster-legacy/workflows/deleted.yaml": createHash("sha256").update("original deletion").digest("hex"),
+    };
+    put(home, "loadmaster-legacy/workflows/edited.yaml", "original edit");
+    put(home, "loadmaster-legacy/workflows/deleted.yaml", "original deletion");
+    put(home, "loadmaster-legacy/artifacts/sessions/s/runs/new.json", "new trace");
+    put(home, "loadmaster/workflows/edited.yaml", "new user edit");
+    put(home, "loadmaster/.legacy-migration.json", JSON.stringify({ version: 1, complete: false, copied }));
+    await initialize(home);
+    expect(fs.readFileSync(path.join(home, "loadmaster", "workflows", "edited.yaml"), "utf8")).toBe("new user edit");
+    expect(fs.existsSync(path.join(home, "loadmaster", "workflows", "deleted.yaml"))).toBe(false);
+    expect(fs.readFileSync(path.join(home, "loadmaster", "artifacts", "sessions", "s", "runs", "new.json"), "utf8")).toBe("new trace");
+    const journal = JSON.parse(fs.readFileSync(path.join(home, "loadmaster", ".legacy-migration.json"), "utf8"));
+    expect(Object.keys(journal.copied)).toEqual(expect.arrayContaining(["workflows/edited.yaml", "workflows/deleted.yaml"]));
+    expect(Object.keys(journal.copied).every((key) => !key.includes("\\") && !key.startsWith("extensions/") && !key.startsWith("loadmaster-legacy/"))).toBe(true);
+  });
+
+  it("ignores newly shipped ZIP playbooks alone and recovers older playbook-only completion markers when real data arrives", async () => {
+    const home = makeHome();
+    put(home, "extensions/loadmaster/playbooks/shipped.md", "stock");
+    await initialize(home);
+    const journal = path.join(home, "loadmaster", ".legacy-migration.json");
+    expect(fs.existsSync(journal)).toBe(false);
+    expect(fs.existsSync(path.join(home, "loadmaster", "playbooks"))).toBe(false);
+    put(home, "loadmaster/.legacy-migration.json", JSON.stringify({
+      version: 1, complete: true,
+      copied: { "extensions/loadmaster/playbooks/shipped.md": createHash("sha256").update("stock").digest("hex") },
+    }));
+    put(home, "loadmaster-legacy/workflows/custom.yaml", "real custom data");
+    await initialize(home);
+    expect(fs.readFileSync(path.join(home, "loadmaster", "workflows", "custom.yaml"), "utf8")).toBe("real custom data");
+    expect(JSON.parse(fs.readFileSync(journal, "utf8")).phase).toBe("complete");
+  });
+
+  it("retains an interrupted copy obligation across repeated restarts until its missing original is restored", async () => {
+    const home = makeHome();
+    const file = "artifacts/sessions/s/runs/r.json";
+    const fileName = `.loadmaster-migrate-${"0".repeat(32)}.tmp`;
+    put(home, `loadmaster/artifacts/sessions/s/runs/${fileName}`, "partial");
+    put(home, "loadmaster/.legacy-migration.json", JSON.stringify({
+      version: 2, phase: "copying", copied: {},
+      staged: { path: file, digest: createHash("sha256").update("complete trace").digest("hex"), fileName },
+    }));
+    await expect(initialize(home)).rejects.toThrow(/requires its original data/);
+    await expect(initialize(home)).rejects.toThrow(/requires its original data/);
+    put(home, `loadmaster-legacy/${file}`, "complete trace");
+    await initialize(home);
+    expect(fs.readFileSync(path.join(home, "loadmaster", file), "utf8")).toBe("complete trace");
+    expect(fs.existsSync(path.join(home, "loadmaster", "artifacts", "sessions", "s", "runs", fileName))).toBe(false);
   });
 
   it("preserves customized and removed seed workflows across upgrades", () => {

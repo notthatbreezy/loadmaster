@@ -9,7 +9,7 @@ import type {
   WorkflowContext,
 } from "@microsoft/copilot-sdk/extension";
 import { loadHostSdk } from "./host-sdk.js";
-import { migrateLegacyData } from "../storage/migrate-legacy.js";
+import { initializeCatalog } from "../storage/migrate-legacy.js";
 import { fetchPullRequestHead, GhCliApiClient } from "../actions/github-pr.js";
 import {
   buildCapabilityAudit,
@@ -1819,14 +1819,13 @@ async function main(): Promise<void> {
     tools: { definitions: tools },
   });
 
-  migrateLegacyData();
-  const catalog = new WorkflowCatalog({
+  const { bundledWorkflowsDir, bundledPlaybooksDir } = resolveAssetDirs(__dirname);
+  const catalog = await initializeCatalog({
+    bundledWorkflowsDir,
     workspaceDir: session.workspacePath
       ? path.join(session.workspacePath, ".loadmaster", "workflows")
       : undefined,
   });
-  const { bundledWorkflowsDir, bundledPlaybooksDir } = resolveAssetDirs(__dirname);
-  catalog.seedBundledWorkflows(bundledWorkflowsDir);
   const playbooks = new ReviewPlaybookStore(bundledPlaybooksDir);
 
   const traceStore = new TraceStore(resolveSessionTraceDir(session.sessionId, session.workspacePath));
