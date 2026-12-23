@@ -6,15 +6,17 @@ Copilot host and Loadmaster must already be available.
 
 ## Choose the watcher
 
-Use `pr-review-watch` to capture a baseline and wake your session when commits
-or discussion change. Use `pr-reviewer-watch` when you want an immediate initial
-review pass as well as continued monitoring. The latter defaults to
-`authority: report_only`, which forbids replies, resolutions, and approvals.
+**If you opened the PR**, choose [PR Author Watch](../starters.md#pr-author-watch).
+It records the current state and notifies you when commits or discussion change.
 
-Ask Copilot, replacing the example URL with your real PR:
+**If you’re reviewing someone else’s PR**, choose [PR Reviewer Watch](../starters.md#pr-reviewer-watch).
+It checks your findings immediately and again when the PR changes. The default
+`authority: report_only` forbids replies, resolutions, and approvals.
+
+For example, to start as a reviewer, replace the URL and ask Copilot:
 
 ```text
-Launch pr-reviewer-watch for https://github.com/example-org/example-repo/pull/42
+Start PR Reviewer Watch (pr-reviewer-watch) for https://github.com/example-org/example-repo/pull/42
 with authority "report_only" and pollMinutes 30. Verify findings in this
 session and report them here. Do not write to GitHub.
 ```

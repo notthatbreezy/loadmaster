@@ -7,10 +7,12 @@ to report changes without posting to GitHub.
 
 ## Getting Started
 
-[`getting-started.yaml`](../workflows/getting-started.yaml) asks Copilot to teach a topic. Choose `brief` for a short explanation or `example` for a concrete example.
+**When to use:** Try a workflow without a repository and practice asking Copilot to revise an explanation.
+
+In [Getting Started](../workflows/getting-started.yaml), choose `brief` for a short explanation or `example` for a concrete example.
 
 ```text
-Launch getting-started with topic "How a state machine works" and mode "example".
+Start Getting Started (getting-started) with topic "How a state machine works" and mode "example".
 ```
 
 Choose a format, read the explanation, then approve or revise it.
@@ -22,53 +24,39 @@ flowchart LR
   C -->|Approve| D[Finish]
 ```
 
-## Session Wake
+## PR Author Watch
 
-[`session-wake.yaml`](../workflows/session-wake.yaml) is a helper you can call from another workflow to send an update to the Copilot session that started it.
+**When to use:** Watch a PR you opened for new reviews or comments and optionally have Copilot address feedback automatically.
 
-```text
-Draft a workflow that uses session-wake@1 to tell me in chat when a pull
-request changes. Report only. Show the diagram without starting the workflow.
-```
-
-The helper sends the update to the original session and reports whether delivery succeeded.
-
-```mermaid
-flowchart LR
-  A[Change details] --> B[Send update to chat]
-  B -->|Delivered| C[Confirm delivery]
-  B -->|Error| D[Report failure]
-```
-
-## PR Review Watch
-
-[`pr-review-watch.yaml`](../workflows/pr-review-watch.yaml) captures a baseline and wakes its owning session when commits or discussion change. The default interval is 30 minutes.
+[PR Author Watch](../workflows/pr-review-watch.yaml) records the current commit and discussion, then checks every 30 minutes by default. Changes wake your session. To have Copilot act on feedback, separately instruct it and authorize the actions it may take.
 
 ```text
-Launch pr-review-watch for https://github.com/example-org/example-repo/pull/42.
+Start PR Author Watch (pr-review-watch) for https://github.com/example-org/example-repo/pull/42.
 Report changes here only; do not write to GitHub.
 ```
 
-Quiet reads wait; updates wake the session; merge or closure ends the watch.
+The watch stays quiet until something changes and ends when the PR merges or closes.
 
 ```mermaid
 flowchart LR
   A[Poll PR] -->|Unchanged| B[Wait]
   B --> A
-  A -->|Updated| C[Wake owner] --> B
+  A -->|Updated| C[Notify author] --> B
   A -->|Closed or merged| D[Notify and finish]
 ```
 
 ## PR Reviewer Watch
 
-[`pr-reviewer-watch.yaml`](../workflows/pr-reviewer-watch.yaml) performs an initial verification pass, then monitors at 30-minute intervals. `authority: report_only` is the default; writes require `act` **and** current explicit authorization.
+**When to use:** Track replies and fixes to your review comments and optionally have Copilot approve the PR once it verifies that all feedback is addressed.
+
+[PR Reviewer Watch](../workflows/pr-reviewer-watch.yaml) checks your findings immediately, then polls every 30 minutes by default. The default `authority: report_only` forbids GitHub writes. Approving the verified current revision requires `authority: act` **and** your explicit authorization for that PR in that review session.
 
 ```text
-Launch pr-reviewer-watch for https://github.com/example-org/example-repo/pull/42
+Start PR Reviewer Watch (pr-reviewer-watch) for https://github.com/example-org/example-repo/pull/42
 with authority "report_only". Verify findings here without GitHub writes.
 ```
 
-Verify immediately, re-verify on change, and keep watching after approval.
+The watch continues after approval so Copilot can check later changes.
 
 ```mermaid
 flowchart LR
@@ -80,10 +68,12 @@ flowchart LR
 
 ## Multi-PR Portfolio Watch
 
-[`pr-portfolio-watch.yaml`](../workflows/pr-portfolio-watch.yaml) monitors several PRs in one coordinator run with trusted owner-session routing. Defaults: five-minute intervals, three concurrent reads, optional signals off.
+**When to use:** Track several PRs in one place and send each update to the session responsible for that PR.
+
+[Multi-PR Portfolio Watch](../workflows/pr-portfolio-watch.yaml) checks every five minutes by default, with up to three concurrent reads. Optional checks for CI, conflicts, and readiness start off.
 
 ```text
-Prepare pr-portfolio-watch for my supplied PR URLs and confirmed owner session
+Prepare Multi-PR Portfolio Watch (pr-portfolio-watch) for my PR URLs and confirmed owner session
 IDs. Keep signals off and route reports only. Show inputs before launching.
 ```
 
@@ -100,23 +90,54 @@ flowchart LR
 
 ## Agent Implementation Lifecycle
 
-[`dev-feature-lifecycle.yaml`](../workflows/dev-feature-lifecycle.yaml) coordinates scope, planning, implementation, specialist review, and PR feedback. Publication and every PR update require human confirmation.
+**When to use:** Have Copilot drive a feature from scoping and planning through implementation and review, with optional checkpoints for your approval of the scope and plan.
+
+[Agent Implementation Lifecycle](../workflows/dev-feature-lifecycle.yaml) is an opinionated workflow for agent-driven implementation. Start with an idea or issue, or bring an existing branch or PR.
+
+Its **Society of Thought** approach gives several agents different specialties. They independently review the plan, code, and fixes prompted by PR feedback. The coordinating session checks the evidence, investigates disagreements, and sends fixes back for review. If findings remain unresolved after repeated passes, you decide how to proceed.
+
+By default, you can approve, request changes, or stop at two points: **scope before planning** and **plan before coding**. Add `scope`, `plan`, or both to `skipGates` to skip those approvals. **Publishing the PR and every subsequent update, including replies, always require your confirmation.**
 
 ```text
-Prepare dev-feature-lifecycle with brief "Improve the help text".
+Prepare Agent Implementation Lifecycle (dev-feature-lifecycle) with brief "Improve the help text".
 Use available review models and keep all human approvals.
 Show proposed inputs only; do not launch, edit code, or publish.
 ```
 
-**Abbreviated default path:** the full workflow has alternate entry modes, review/remediation loops, escalation, and optional portfolio monitoring.
+**Abbreviated default path from an idea.** Each specialist review can include fixes, another review, and a request for your guidance.
 
 ```mermaid
 flowchart TB
-  A[Scope and approval] --> B[Plan and review]
-  B --> C[Implement and review] --> D{Human publication gate}
-  D --> E[Open PR and monitor]
-  E -->|Feedback| F[Review fix and human update gate] --> E
-  E -->|Merged or closed| G[Finish]
+  A[Define scope] --> B{Approve scope?}
+  B -->|Approved or skipped| C[Plan and specialist review]
+  C --> D{Approve plan?}
+  D -->|Approved or skipped| E[Code and specialist review]
+  E --> F{Confirm publication}
+  F -->|Approved| G[Publish and monitor PR]
+  G -->|Feedback| H[Draft replies or review fixes]
+  H --> I{Confirm update}
+  I -->|Approved| G
+  G -->|Merged or closed| J[Finish]
 ```
 
-[Choose what to save from the plan and reviews](how-to/lifecycle-reports.md).
+[How review and approval work](explanation/lifecycle-review.md) · [Choose what to save](how-to/lifecycle-reports.md)
+
+## Session Wake
+
+**When to use:** Give a workflow a way to notify the Copilot session that started it.
+
+Import [Session Wake](../workflows/session-wake.yaml) as `session-wake@1` to reuse the same delivery step across workflows.
+
+```text
+Draft a workflow that uses Session Wake (session-wake@1) to tell me in chat
+when a pull request changes. Report only. Show the diagram without starting it.
+```
+
+The helper reports whether delivery succeeded.
+
+```mermaid
+flowchart LR
+  A[Change details] --> B[Send update to chat]
+  B -->|Delivered| C[Confirm delivery]
+  B -->|Error| D[Report failure]
+```

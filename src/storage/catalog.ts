@@ -28,6 +28,7 @@ export const KNOWN_LEGACY_BUNDLED_DIGESTS: ReadonlySet<string> = new Set([
   "858991bacfee39de7dcf3834b26241ee5721b07f2284029365f322f2309515a0", // pr-review-watch v1.0.0
   "b1a60ef979ab6cb6806d59904b236284cec94ac85e7aa926d2187f281e81f13b", // pr-review-watch v1.3.0
   "67f2a5bb785f9196a84139d0bd5d6618612cd15b28207cde60e0e73b5e7d8b86", // pr-review-watch v1.3.0
+  "411986a346b566a7159e1b08b07f34a89735435cf3e1410880f3aee197a1d179", // pr-review-watch before PR Author Watch rename
   "33960f82fd9e94573dc9f358bf8ee0339b2bec127d7b1fefc55c5f8960eba68a", // pr-reviewer-watch v1.0.0
   "ae711ef70b751e467fae29abba8273fc542ed53ef4977a26889b6e69e93b7e17", // pr-portfolio-watch v1.0.0
   "f98caa2e1b8962d3c06b4a06a2ad4c5c3e0335930874e46731c1c09138caf690", // dev-feature-lifecycle v1.0.0

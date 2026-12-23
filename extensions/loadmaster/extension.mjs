@@ -26397,6 +26397,8 @@ var KNOWN_LEGACY_BUNDLED_DIGESTS = /* @__PURE__ */ new Set([
   // pr-review-watch v1.3.0
   "67f2a5bb785f9196a84139d0bd5d6618612cd15b28207cde60e0e73b5e7d8b86",
   // pr-review-watch v1.3.0
+  "411986a346b566a7159e1b08b07f34a89735435cf3e1410880f3aee197a1d179",
+  // pr-review-watch before PR Author Watch rename
   "33960f82fd9e94573dc9f358bf8ee0339b2bec127d7b1fefc55c5f8960eba68a",
   // pr-reviewer-watch v1.0.0
   "ae711ef70b751e467fae29abba8273fc542ed53ef4977a26889b6e69e93b7e17",

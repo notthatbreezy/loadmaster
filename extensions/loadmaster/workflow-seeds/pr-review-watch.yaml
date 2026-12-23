@@ -2,9 +2,9 @@ apiVersion: loadmaster/v1
 kind: StateMachine
 metadata:
   name: pr-review-watch
-  title: PR Review Watch
+  title: PR Author Watch
   version: "1.3.0"
-  description: Poll a GitHub or GHE PR with zero LLM turns; steer the owning Copilot session with templated delta context whenever commits, comments, or review threads change.
+  description: Track a pull request you opened. Notify your Copilot session when commits, comments, or review threads change. Unchanged checks use no model turns.
 
 imports:
   wake_session: session-wake@1
@@ -71,7 +71,7 @@ states:
 
   wake_reviewer:
     type: submachine
-    description: Notify owning Copilot session of PR updates
+    description: Notify the author's session of PR updates
     machine: wake_session
     with:
       prUrl: { $bind: "/input/prUrl" }
@@ -80,7 +80,7 @@ states:
       newDiscussionFingerprint: { $bind: "/input/discussionFingerprint" }
       changedSummary: { $bind: "/input/deltaSummary" }
       promptTemplate: |
-        [Loadmaster PR Watch] Update detected on {{prUrl}} ({{previousHeadSha}} -> {{newHeadSha}}).
+        [Loadmaster PR Author Watch] Update detected on {{prUrl}} ({{previousHeadSha}} -> {{newHeadSha}}).
         Changed activity: {{changedSummary}}
         Re-verify open review findings in this session; call loadmaster_control(action: "stop_schedule") if no further watching is needed.
     transitions:
@@ -97,7 +97,7 @@ states:
       newHeadSha: { $bind: "/input/headSha" }
       newDiscussionFingerprint: { $bind: "/input/discussionFingerprint" }
       changedSummary: { $bind: "/input/closeReason" }
-      promptTemplate: "[Loadmaster PR Watch] PR {{prUrl}} is now {{changedSummary}} at {{newHeadSha}}. Watch completed and schedule disarmed."
+      promptTemplate: "[Loadmaster PR Author Watch] PR {{prUrl}} is now {{changedSummary}} at {{newHeadSha}}. Watch completed and schedule disarmed."
     transitions:
       done: done
       failure: failed

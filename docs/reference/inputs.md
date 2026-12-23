@@ -11,17 +11,9 @@ session IDs in the guides are placeholders.
 `mode` is `brief` or `example`, default `example`.
 The human review options are **Approve & Finish** and **Request Revision**.
 
-## session-wake
-
-[YAML](../../workflows/session-wake.yaml). Required: `prUrl`, `newHeadSha`,
-`changedSummary`, and nonempty `promptTemplate`.
-`previousHeadSha` and `newDiscussionFingerprint` default to empty strings.
-Returns `headSha`, `discussionFingerprint`, and `wakeReceipt` on success.
-This is a composition helper, imported as `session-wake@1`.
-
 ## pr-review-watch
 
-[YAML](../../workflows/pr-review-watch.yaml). Required: `prUrl`.
+[PR Author Watch](../../workflows/pr-review-watch.yaml). Required: `prUrl`.
 `pollMinutes` defaults to 30, minimum 0.25.
 `lastReviewedHeadSha` defaults to empty (capture current baseline);
 hidden `lastDiscussionFingerprint` defaults to `baseline`.
@@ -29,8 +21,8 @@ The poll state has an 800-visit budget; exhaustion is `blocked`.
 
 ## pr-reviewer-watch
 
-[YAML](../../workflows/pr-reviewer-watch.yaml). Required: `prUrl`.
-Interval and cursor defaults match PR Review Watch. Launch performs an initial
+[PR Reviewer Watch](../../workflows/pr-reviewer-watch.yaml). Required: `prUrl`.
+Interval and cursor defaults match PR Author Watch. Launch performs an initial
 verification pass even when the baseline matches.
 `authority` is `report_only` (default) or `act`.
 `act` still requires current explicit user authorization in the review session.
@@ -88,3 +80,10 @@ Compatibility aliases: `issueUrl` for `issueRef`, `roughIdea` for `brief`, and
 `modelPool` for `reviewModels`.
 Publication and PR-update gates always require direct human confirmation.
 See [review enforcement](../explanation/lifecycle-review.md).
+
+## session-wake
+
+[Session Wake](../../workflows/session-wake.yaml) is a reusable helper imported as `session-wake@1`.
+Required: `prUrl`, `newHeadSha`, `changedSummary`, and nonempty `promptTemplate`.
+`previousHeadSha` and `newDiscussionFingerprint` default to empty strings.
+Returns `headSha`, `discussionFingerprint`, and `wakeReceipt` on success.
