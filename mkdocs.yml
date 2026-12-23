@@ -22,7 +22,7 @@ nav:
   - How-to guides:
       - Watch a pull request: how-to/watch-pr.md
       - Manage a PR portfolio: how-to/portfolio.md
-      - Choose lifecycle reports: how-to/lifecycle-reports.md
+      - Save plans and review findings: how-to/lifecycle-reports.md
       - Troubleshoot a run: how-to/troubleshoot.md
   - Explanation:
       - Execution and session roles: explanation/execution.md

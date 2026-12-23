@@ -1,9 +1,12 @@
-# Choose lifecycle reports
+# Save plans and review findings
 
-Use this guide before starting **Agent Implementation Lifecycle**
-(`dev-feature-lifecycle`) when you need a predictable location for scope,
-planning, and review reports. The workflow can edit code and eventually publish
-a PR; reviewing a proposed launch does not authorize those later actions.
+The **Agent Implementation Lifecycle** workflow (`dev-feature-lifecycle`)
+records the scope of a change, the implementation plan, review findings, and
+decisions about which changes to make. Before starting, choose where Copilot
+should save that work so you can review it as the project progresses.
+
+The workflow can edit code and publish a pull request. Reviewing the proposed
+settings does not authorize those actions.
 
 ## Choose a destination
 

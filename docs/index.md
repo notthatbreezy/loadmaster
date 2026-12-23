@@ -2,22 +2,32 @@
 
 ![A loadmaster guides a pallet along workflow nodes into a cargo aircraft.](assets/loadmaster.svg)
 
-Loadmaster turns reusable YAML state machines into visually reviewable Copilot
-workflows. Start with a small run, then use the guides to operate a watch or
-understand the engine behind it.
+Loadmaster is a GitHub Copilot plugin that turns work you do repeatedly into a
+workflow you can run again. A workflow lays out the steps, what Copilot should
+do, and where it should pause for your decision.
+
+In a chat or project session, choose a built-in workflow or ask Copilot to
+draft one in YAML. Open the **Loadmaster Workflows** canvas to inspect the
+diagram before you start, follow progress, or revisit a past run.
+
+New to Loadmaster? [Try Getting Started](tutorials/first-run.md) to have
+Copilot explain a topic and revise it based on your feedback. You can do this
+without a repository.
 
 ## Find what you need
 
 | Your goal | Read |
 |---|---|
-| Install and choose a packaged workflow | [Install and starters](../README.md) |
-| Learn by completing a guided first task | [Complete your first run](tutorials/first-run.md) |
-| Monitor a PR without posting to GitHub | [Watch a pull request](how-to/watch-pr.md) |
-| Coordinate several PR owners | [Manage a PR portfolio](how-to/portfolio.md) |
-| Choose where lifecycle reports are saved | [Choose lifecycle reports](how-to/lifecycle-reports.md) |
-| Recover a waiting, failed, or exhausted run | [Troubleshoot a run](how-to/troubleshoot.md) |
-| Understand session roles and replay | [Execution and session roles](explanation/execution.md) |
-| Understand permissions, model cost, and compatibility | [Trust, cost, and limits](explanation/trust.md) |
-| Understand specialist review and approval | [Lifecycle review](explanation/lifecycle-review.md) |
-| Look up state types, bindings, and actions | [YAML and actions](reference/yaml.md) |
-| Look up inputs, tools, or data locations | [Starter inputs](reference/inputs.md), [tools](reference/tools.md), [storage](reference/storage.md) |
+| Set up Loadmaster and choose a workflow | [Installation and built-in workflows](../README.md) |
+| Practice asking for a revision and approving the result | [Complete your first run](tutorials/first-run.md) |
+| Get updates without posting to GitHub | [Watch a pull request](how-to/watch-pr.md) |
+| Track several pull requests in one place | [Monitor multiple pull requests](how-to/portfolio.md) |
+| Choose where to save the project plan and review findings | [Save plans and review findings](how-to/lifecycle-reports.md) |
+| Find out why a workflow stopped or is waiting | [Troubleshoot a run](how-to/troubleshoot.md) |
+| See which steps ran and what happens when you resume | [How Copilot runs a workflow](explanation/execution.md) |
+| Check what Loadmaster can access and when it uses credits | [Permissions, costs, and limits](explanation/trust.md) |
+| Learn how Copilot checks code before you approve a pull request update | [Code review and approval](explanation/lifecycle-review.md) |
+| Define steps and pass data between them | [Workflow structure in YAML](reference/yaml.md) |
+| Check which settings a workflow accepts | [Built-in workflow settings](reference/inputs.md) |
+| Pause, resume, or stop a workflow | [Tools and controls](reference/tools.md) |
+| Find saved workflows and run history | [Storage and configuration](reference/storage.md) |
