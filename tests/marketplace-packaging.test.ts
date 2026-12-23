@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadHostSdk } from "../src/extension/host-sdk.js";
 import { getGlobalCatalogDir, WorkflowCatalog } from "../src/storage/catalog.js";
@@ -29,6 +30,27 @@ afterEach(() => {
 });
 
 describe("Marketplace data durability", () => {
+  it("stages only shipped Git example files and rejects extra packaged data during freshness checks", () => {
+    const home = makeHome();
+    const script = put(home, "scripts/stage-release.mjs", fs.readFileSync("scripts/stage-release.mjs", "utf8"));
+    for (const file of ["dist/extension.mjs", "dist/action-admin.mjs", "src/actions/contract.ts", "dist/canvas/index.html",
+      "docs/how-to/git-branch-watch.md", "docs/reference/custom-actions.md", "workflows/seed.yaml", "playbooks/example.md",
+      "THIRD_PARTY_NOTICES.md"]) put(home, file, "fixture");
+    const exampleFiles = ["action.mjs", "manifest.json", "workflow.yaml"];
+    for (const file of exampleFiles) put(home, `dist/examples/git-branch/${file}`, "shipped");
+    put(home, "dist/examples/git-branch/config.json", "local");
+    put(home, "dist/examples/git-branch/old/note.txt", "unrelated");
+    put(home, "dist/examples/local-plugin/action.mjs", "unrelated");
+    const stage = (...args: string[]) => execFileSync(process.execPath, [script, ...args], { cwd: home, stdio: "pipe" });
+    stage();
+    const examples = path.join(home, "extensions", "loadmaster", "action-examples");
+    expect(fs.readdirSync(examples)).toEqual(["git-branch"]);
+    expect(fs.readdirSync(path.join(examples, "git-branch")).sort()).toEqual(exampleFiles);
+    stage("--check");
+    put(examples, "git-branch/config.json", "local");
+    expect(() => stage("--check")).toThrow(/stale/);
+  });
+
   it("migrates a disabled/moved install, revisions, seed manifest, traces, portfolios and custom playbooks without deleting originals or resurrecting data", async () => {
     const home = makeHome();
     const files = [

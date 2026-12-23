@@ -9,7 +9,7 @@ Optional imports name catalog submachines, such as `session-wake@1`.
 
 | Type | Contract |
 |---|---|
-| `action` | Built-in deterministic `action`, bound `with` values, declared outcome transitions |
+| `action` | Registered action name, bound `with` values, declared outcome transitions |
 | `decision` | Declarative `cases`, `defaultOutcome`, and transitions |
 | `wait` | `seconds`, `minutes`, or five-field `cron` with optional IANA `timezone`; cooperative wait |
 | `checkpoint` | Durable gate, optional named `options`; `humanOnly: true` requires direct user confirmation |
@@ -35,8 +35,11 @@ Deterministic actions include data passing, GitHub PR and portfolio polling,
 session wake, schedule stop, lifecycle intake/document pinning, and moderated
 review verdict evaluation. Action outcomes must belong to their declared set.
 
-Use `loadmaster_guide` for complete action names, input schemas, and outcomes
-generated from the shipped action specifications. Source contracts are in
+Use `loadmaster_guide` for registered action names, schemas, outcomes, and
+plugin diagnostics. [Custom TypeScript actions](custom-actions.md) require
+separate local approval. For example, the optional [Git branch watch](../how-to/git-branch-watch.md)
+uses two actions in its [workflow YAML](../../examples/git-branch/workflow.yaml).
+Built-in contracts are in
 [`builtin-actions.ts`](../../src/definition/builtin-actions.ts) and
 [`schema.ts`](../../src/definition/schema.ts); the human-readable authoring
 guide is in [`guide-text.ts`](../../src/extension/guide-text.ts).

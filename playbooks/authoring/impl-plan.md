@@ -2,7 +2,7 @@
 
 > **Guide Overview & Operating Contract**
 >
-> This guide and template govern how to design, verify, and author an **Implementation Plan** that translates an approved Scope Document (or a bounded engineering request) into a phased, compiler-and-reviewer-ready blueprint—either collaboratively with a human or autonomously inside a workflow stage—across any requested output format (Markdown file, Word document, webpage, wiki page, or interactive canvas such as Marginal). Read the full guide for architectural expectations, engineering guardrails, the annotated template, and format-specific guidance.
+> This guide and template govern how to design, verify, and author an **Implementation Plan** that translates an approved Scope Document (or a bounded engineering request) into a phased, compiler-and-reviewer-ready blueprint—either collaboratively with a human or autonomously inside a workflow stage—across any requested output format. Read the full guide for architectural expectations, engineering guardrails, the annotated template, and format-specific guidance.
 >
 > **Loadmaster Workflow Integration:** When authoring inside a Loadmaster lifecycle planning or remediation stage, do **not** trigger a separate parallel review from within the planning stage itself—the workflow routes your completed plan artifact directly to its dedicated moderated review stage (`plan_moderated_review`).
 
@@ -37,7 +37,7 @@ Strong implementation plans front-load engineering rigor where mistakes are chea
 
 ### 2.1 Operating Modes
 
-- **Collaborative Mode** *(interactive co-authoring with a human)*: Inspect repository docs, code paths, types, and test runners first. Publish a structured initial plan early in the requested output format, then ask the user to resolve genuine architectural forks, compatibility questions, or dependency tradeoffs—always providing evaluation criteria and a recommended default. Re-read the latest document state before editing and apply targeted updates so human revisions stay intact.
+- **Collaborative Mode** *(interactive co-authoring with a human)*: Inspect repository docs, code paths, types, and test runners first. Show an early plan locally, then ask the user to resolve genuine architectural forks, compatibility questions, or dependency tradeoffs—always providing evaluation criteria and a recommended default. Re-read the latest plan before editing and apply targeted updates so human revisions stay intact.
 - **Autonomous Mode** *(unattended session or automated workflow stage)*: Verify all empirical code details directly from the repository. Choose the cleanest design that satisfies the Scope invariants, document serious alternatives and recorded assumptions, and produce a complete, execution-ready plan. Stop only if blocked by missing repository access, contradictory Scope mandates, or an unauthorized runtime/package-manager swap.
 
 | Dimension | Collaborative Mode (With Human) | Autonomous Mode (Solo / Workflow Stage) |
@@ -72,7 +72,7 @@ Strong implementation plans front-load engineering rigor where mistakes are chea
 
 Scale the plan to match the change. A focused bug fix can use a single phase in Section 5 and omit Section 4 when one idiomatic mechanism clearly fits; multi-component features, state-machine changes, and cross-boundary contracts use the full structure.
 
-*Implementation Plan Markdown Template*
+*Implementation Plan Content Example*
 
 ````markdown
 # Implementation Plan: <Feature or Fix Title>
@@ -171,15 +171,8 @@ Scale the plan to match the change. A focused bug fix can use a single phase in 
 - *Initial draft.*
 ````
 
-## 4. Adapting Across Output Formats (Markdown, Docs, Webpages & Canvases)
+## 4. Adapting Across Output Formats
 
-The structure and engineering bar of an Implementation Plan stay constant across mediums; adapt only the presentation mechanics to fit the requested surface:
-
-| Requested Format | How to Render Key Plan Elements |
-|---|---|
-| **Markdown / Repo File** | Use clean heading hierarchy, fenced code blocks for proposed domain types, `path/to/file#Lstart-Lend` citations, and Mermaid or concise text diagrams for control/state flows. |
-| **Word / Rich Document** | Use styled headings, summary callout boxes, formatted tables for tradeoffs and the invariant test matrix, and monospace blocks for type signatures and verification commands. |
-| **Webpage / HTML** | Lead with a scannable executive summary card, collapsible phase cards (`p1`, `p2`, ...), rendered SVG/flow diagrams, and filterable or clean tables for files and invariant tests. |
-| **Collaborative Canvas / Live Doc** | Stream sections incrementally, include one visual sequence/flow/schema diagram for the core mechanism, link code ranges directly where supported, and re-read the current state before patching so co-author edits survive. |
+Use any supplied presentation preferences and choose suitable details for the rest. Adapt the examples to the work and audience. Keep evidence local and easy to revisit. Verify the reference and version, including all parts if the work spans multiple items. Preserve prior decisions and user edits. Presentation preferences never authorize external publication.
 
 When handing off bounded phases to implementation subagents, pass the relevant phase slice alongside the Scope invariants and verify each completed phase with its targeted build/test command before advancing.

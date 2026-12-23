@@ -23,12 +23,16 @@ esbuild, with the host SDK external. `typecheck` discovers host SDK declarations
 use `COPILOT_SDK_PATH` if your host is installed elsewhere.
 
 `package:stage` rebuilds and replaces generated `extensions/loadmaster/` assets:
-extension, canvas, six seeds, both playbook sets, and third-party notices.
+extension, canvas, six seeds, both playbook sets, third-party notices,
+action administration CLI, public action contract, optional Git example,
+and the custom action and Git watch guides. Edit those guides in `docs/`
+and regenerate their packaged copies with `package:stage`.
 `package:check` rebuilds and compares every byte and filename, rejecting stale
 or extra files. Release text uses LF line endings across platforms.
 
 `test:packaged` registers the packaged entrypoint through an isolated mock SDK
-transport and checks eager registration and six seeds. It makes no real model
+transport and checks eager registration, six seeds, and the Git example's
+install, approval, and revocation in a temporary home. It makes no real model
 or session call; live host compatibility requires a separate check.
 
 ## Optional contributor install

@@ -146,7 +146,7 @@ export function updateWorkflowYamlMetadata(
  */
 export function parseStateMachineYaml(
   yamlText: string,
-  options?: { readonly knownActions?: ReadonlySet<string> },
+  options?: { readonly knownActions?: ReadonlySet<string>; readonly actionOutcomes?: ReadonlyMap<string, ReadonlySet<string>> },
 ): ParseResult<StateMachineDefinition> {
   const diagnostics: ValidationDiagnostic[] = [];
   const lineCounter = new LineCounter();
@@ -393,6 +393,7 @@ export function parseStateMachineYaml(
         imports,
         effectiveKnownActions,
         diagnostics,
+        options?.actionOutcomes,
       );
       if (parsed) {
         states[stateId] = parsed;
@@ -522,6 +523,7 @@ function parseSingleState(
   imports: Readonly<Record<string, string>>,
   knownActions: ReadonlySet<string> | undefined,
   diagnostics: ValidationDiagnostic[],
+  actionOutcomes: ReadonlyMap<string, ReadonlySet<string>> = DEFAULT_ACTION_OUTCOMES,
 ): StateDefinition | null {
   const basePath = `/states/${stateId}`;
   if (!isJsonObject(raw)) {
@@ -712,11 +714,11 @@ function parseSingleState(
           severity: "error",
           code: "unknown_action",
           path: `${basePath}/action`,
-          message: `Unknown built-in action "${actionName}".`,
+          message: `Unknown or untrusted action "${actionName}". Install and approve executable plugins locally before use.`,
         });
       }
       const transitions = parseTransitions(raw.transitions, `${basePath}/transitions`, diagnostics);
-      const allowedOutcomes = DEFAULT_ACTION_OUTCOMES.get(actionName);
+      const allowedOutcomes = actionOutcomes.get(actionName);
       if (allowedOutcomes) {
         for (const outcomeKey of Object.keys(transitions)) {
           if (outcomeKey !== "exhausted" && !allowedOutcomes.has(outcomeKey)) {
@@ -1509,6 +1511,7 @@ function validateBindingTree(
 export function buildCapabilityAudit(
   def: StateMachineDefinition,
   resolvedSubmachines?: Readonly<Record<string, PinnedSubmachineEntry>>,
+  actionIdentities?: Readonly<Record<string, import("./types.js").PinnedActionIdentity>>,
 ): CapabilityAudit {
   const actionsUsed = new Set<string>();
   const submachinesImported = new Set<string>();
@@ -1575,8 +1578,12 @@ export function buildCapabilityAudit(
     : [];
 
   const highlights: string[] = [];
+  const executableActions = Object.fromEntries([...actionsUsed]
+    .filter((name) => !DEFAULT_KNOWN_ACTIONS.has(name))
+    .flatMap((name) => actionIdentities?.[name] ? [[name, actionIdentities[name]]] : []));
+  const customNames = [...actionsUsed].filter((name) => !DEFAULT_KNOWN_ACTIONS.has(name));
   if (actionsUsed.size > 0) {
-    highlights.push(`Built-in actions: ${[...actionsUsed].join(", ")}`);
+    highlights.push(`Actions: ${[...actionsUsed].join(", ")}`);
   } else {
     highlights.push("No direct built-in actions in root graph");
   }
@@ -1598,7 +1605,13 @@ export function buildCapabilityAudit(
   if (submachinesImported.size > 0) {
     highlights.push(`Composes reusable sub-machines: ${[...submachinesImported].join(", ")}`);
   }
-  highlights.push("No arbitrary JavaScript eval; external GitHub polling actions are read-only");
+  if (customNames.length) {
+    highlights.push(`EXECUTABLE third-party actions (full local privileges, no sandbox): ${customNames.join(", ")}`);
+    for (const [name, identity] of Object.entries(executableActions)) {
+      highlights.push(`${name}: ${identity.pluginId}@${identity.version}, SHA-256 ${identity.digest}, trust ${identity.trustMode}`);
+    }
+  }
+  highlights.push("YAML contains no executable code; built-in GitHub polling actions are read-only");
 
   return {
     workflowName: def.metadata.name,
@@ -1615,6 +1628,7 @@ export function buildCapabilityAudit(
     terminalStates,
     requiredInputs,
     highlights,
+    ...(customNames.length ? { executableActions } : {}),
   };
 }
 

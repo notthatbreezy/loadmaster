@@ -24,6 +24,7 @@ nav:
       - Create your own workflow: how-to/create-workflow.md
       - Watch a pull request: how-to/watch-pr.md
       - Manage a PR portfolio: how-to/portfolio.md
+      - Watch a Git branch: how-to/git-branch-watch.md
       - Save plans and review findings: how-to/lifecycle-reports.md
       - Troubleshoot a run: how-to/troubleshoot.md
   - Explanation:
@@ -34,6 +35,7 @@ nav:
       - Tools and controls: reference/tools.md
       - Starter inputs: reference/inputs.md
       - YAML and actions: reference/yaml.md
+      - Custom TypeScript actions: reference/custom-actions.md
       - Storage and configuration: reference/storage.md
 hooks:
   - scripts/docs-hooks.py

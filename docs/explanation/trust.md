@@ -17,6 +17,11 @@ further work, so explicitly constrain that work when observing only.
 `act` and current explicit authorization in the owning review session.
 Lifecycle publication and every PR update have non-skippable human gates.
 
+The six built-in workflows require no action plugins. Approving a
+[custom action](../reference/custom-actions.md) lets its code run with your
+local privileges, including file, network, and subprocess access. Review the
+code and configuration before granting trust. YAML cannot grant it for you.
+
 ## Outbound hosts
 
 The shared PR URL validator accepts HTTPS URLs on `github.com` and valid

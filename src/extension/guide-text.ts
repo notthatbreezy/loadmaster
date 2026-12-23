@@ -50,7 +50,7 @@ states:
 
 All states support optional \`title\`, \`description\`, \`stage: { id, label?, category?: "agent" | "sot_review" | "human_gate" | "watch" | "action" }\`, \`metadata\`, \`maxVisits\`, \`inputSchema\`, and \`outputSchema\`.
 
-1. \`action\` — runs a built-in deterministic action (zero LLM turns).
+1. \`action\` — runs a built-in or explicitly installed/trusted executable action (zero LLM turns in the engine).
    - Fields: \`action\`, \`with\` (bindings), \`transitions\` (outcomes must belong to the action's declared outcome set).
 2. \`decision\` — deterministic branching using declarative predicates (zero LLM turns).
    - Fields: \`cases: [{ when: <Condition | Condition[]>, outcome: <name> }]\`, \`defaultOutcome\`, \`transitions\`.
@@ -69,6 +69,22 @@ All states support optional \`title\`, \`description\`, \`stage: { id, label?, c
 
 ## Bindings & Templates (Zero Eval)
 
+## Executable Action Plugins
+
+The \`loadmaster_guide\` result lists currently trusted \`executableActions\` with schemas,
+outcomes and SHA-256 identities, plus \`pluginDiagnostics\`. Use only these registered names.
+Third-party code has full local privileges; Loadmaster provides no sandbox.
+YAML never contains inline executable code or plugin paths and cannot install, trust,
+enable a directory or elevate permissions. Mere validation/catalog inspection never imports code.
+The operator installs/approves plugins using the separate local \`action-admin.mjs\` CLI;
+never offer approval as a workflow or agent stage. Reviewed/launched bundles pin exact
+manifest, executable and local configuration content, including transitive submachine actions.
+Missing, changed or revoked required artifacts stop launch/resume explicitly.
+Author/install/update/revoke instructions and the versioned TypeScript contract ship in
+\`action-api/\`; the optional Git example ships in \`action-examples/git-branch/\` and is never seeded or trusted automatically.
+
+## Binding Rules
+
 - Pointer binding: \`{ "$bind": "/inputs/prUrl" }\` or \`{ "$bind": "/states/poll_pr/output/headSha" }\` or \`{ "$bind": "/input/..." }\`
 - Template binding (single-key object): \`{ "$template": "PR {{inputs.prUrl}} updated" }\`
 - Safe \`{{placeholder}}\` interpolation in \`session.wake\` \`promptTemplate\` using \`templateValues\` (external string values are automatically fenced as untrusted data).
@@ -83,16 +99,16 @@ For multi-PR \`pr-portfolio-watch\` runs, use \`loadmaster_portfolio\` (\`action
 
 ## Moderated Specialist Reviews (\`loadmaster_review_playbooks\`)
 
-For owning-session moderated multi-specialist reviews (used by \`dev-feature-lifecycle\` v2.0.0), use \`loadmaster_review_playbooks\`:
+For owning-session moderated multi-specialist reviews (used by \`dev-feature-lifecycle\` v3.0.0), use \`loadmaster_review_playbooks\`:
 - \`action: "list"\` — lists all 13 packaged specialist playbooks and mandatory core rosters (\`plan\`: 5 core; \`impl\` / \`pr_feedback\`: 6 core).
 - \`action: "compose_panel"\` — validates add-ons (\`<= 10\` total panel cap), non-Anthropic model pool, explicit reasoning effort (\`medium\` default), and standard context tier.
 - \`action: "get_playbook"\` — called on the owning host (where Loadmaster is installed); returns \`assembledBrief\`, a self-contained reviewer brief inlining the specialist playbook, perspective overlay, shared Toulmin evidence protocol, and Type-Driven Development guide (for \`type-safety\`) with zero local relative file dependencies. Send \`assembledBrief\` inline to every new or replacement reviewer (local or remote) along with pinned artifacts/snapshots and target-host repo coordinates. \`shared-protocol\` and \`type-driven-development\` are auto-inlined, not standalone specialist IDs. Keep individual per-specialist reports and debate notes in run/phase/pass-scoped internal working storage (never human-facing docs, gate summaries, external posts, or transcripts).
-- \`action: "list_authoring"\` and \`action: "get_authoring_playbook"\` (\`guide: "scope-doc" | "impl-plan"\`) — distinct bundled coordinator authoring guides & annotated templates (never valid specialist IDs; \`impl-plan\` automatically inlines \`type-driven-development.md\`). Any \`session_task\` with \`authoringPlaybook: scope-doc | impl-plan\` automatically receives the complete untruncated guide in a trusted section outside \`<untrusted-data>\` (while keeping per-run instruction overrides and report destinations, failing explicitly if missing, and requiring inline handoff if delegating authorship to a remote session).
-Pair moderated review \`session_task\` stages with \`review.evaluate_verdict\` and \`lifecycle.pin_document\` to enforce report placement (\`reportDestination: "auto" | "markdown" | "marginal"\`, shared evolving document identity, and optional \`artifactDestinations\` per-stage overrides), engine-owned per-phase/per-batch pass ledgers, roster/model/add-on completeness, full 40-char base/head SHA and artifact version pinning, debate bounds, and 5-review / 4-remediation pass caps in code. Every \`session_task\` automatically receives its bound \`with:\` values in an untrusted \`## Stage Context (Untrusted Data)\` block even when custom instructions are active.
+- \`action: "list_authoring"\` and \`action: "get_authoring_playbook"\` (\`guide: "scope-doc" | "impl-plan"\`) — distinct bundled coordinator authoring guides & annotated templates (never valid specialist IDs; \`impl-plan\` automatically inlines \`type-driven-development.md\`). Any \`session_task\` with \`authoringPlaybook: scope-doc | impl-plan\` automatically receives the complete untruncated guide in a trusted section outside \`<untrusted-data>\` (while keeping per-run instruction overrides and review output preferences, failing explicitly if missing, and requiring inline handoff if delegating authorship to a remote session).
+Pair moderated review \`session_task\` stages with \`review.evaluate_verdict\` and \`lifecycle.pin_document\` to enforce local evidence references, engine-owned per-phase/per-batch pass ledgers, roster/model/add-on completeness, full 40-char base/head SHA and artifact version pinning, debate bounds, and 5-review / 4-remediation pass caps in code. Optional \`reviewOutputInstructions\` text guides presentation across stages. The session chooses unspecified details and verifies each local reference (which may identify a collection). Preferences never authorize publishing or bypass approvals. Every \`session_task\` automatically receives its bound \`with:\` values in an untrusted \`## Stage Context (Untrusted Data)\` block even when custom instructions are active.
 
 ## Recommended Authoring Flow
 
 1. Call \`loadmaster_validate\` with \`{ yaml }\` to verify schema, action outcomes, bindings, and graph reachability.
 2. Call \`loadmaster_propose\` with \`{ yaml, prefillInputs? }\` to stage the validated draft (with resolved transitive submachines) for visual human review.
-3. Open the \`loadmaster\` canvas so the user can visually inspect the Capability & Contract Audit, React Flow graph, and semantic diff, then click **Approve & Save** or **Approve & Launch**.
+3. Open the \`loadmaster\` canvas so the user can inspect the Capability & Contract Audit, React Flow graph, and semantic diff. Choose **Approve & Save** to save only, or **Approve & Start…** to review inputs and confirm with **Approve & Start**.
 `;

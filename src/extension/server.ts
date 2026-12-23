@@ -546,7 +546,7 @@ export async function startLoadmasterServer(
           rawYaml: loaded.yaml,
           definition: loaded.definition,
           audit: resolvedBundle.ok
-            ? buildCapabilityAudit(loaded.definition, resolvedBundle.bundle.submachines)
+            ? buildCapabilityAudit(loaded.definition, resolvedBundle.bundle.submachines, resolvedBundle.bundle.actionIdentities)
             : loaded.audit,
         });
         return;
@@ -592,7 +592,7 @@ export async function startLoadmasterServer(
           rawYaml: saved.yaml,
           definition: saved.definition,
           audit: resolvedBundle.ok
-            ? buildCapabilityAudit(saved.definition, resolvedBundle.bundle.submachines)
+            ? buildCapabilityAudit(saved.definition, resolvedBundle.bundle.submachines, resolvedBundle.bundle.actionIdentities)
             : saved.audit,
         });
         return;

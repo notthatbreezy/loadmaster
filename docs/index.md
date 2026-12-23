@@ -24,12 +24,14 @@ without a repository.
 | Practice asking for a revision and approving the result | [Complete your first run](tutorials/first-run.md) |
 | Get updates without posting to GitHub | [Watch a pull request](how-to/watch-pr.md) |
 | Track several pull requests in one place | [Monitor multiple pull requests](how-to/portfolio.md) |
+| Get a review in chat when new commits arrive | [Watch a Git branch with the optional plugin](how-to/git-branch-watch.md) |
 | Choose where to save the project plan and review findings | [Save plans and review findings](how-to/lifecycle-reports.md) |
 | Find out why a workflow stopped or is waiting | [Troubleshoot a run](how-to/troubleshoot.md) |
 | See which steps ran and what happens when you resume | [How Copilot runs a workflow](explanation/execution.md) |
 | Check what Loadmaster can access and when it uses credits | [Permissions, costs, and limits](explanation/trust.md) |
 | Learn how Copilot checks code before you approve a pull request update | [Code review and approval](explanation/lifecycle-review.md) |
 | Define steps and pass data between them | [Workflow structure in YAML](reference/yaml.md) |
+| Add a step that runs your own code | [Custom TypeScript actions](reference/custom-actions.md) |
 | Check which settings a workflow accepts | [Built-in workflow settings](reference/inputs.md) |
 | Pause, resume, or stop a workflow | [Tools and controls](reference/tools.md) |
 | Find saved workflows and run history | [Storage and configuration](reference/storage.md) |

@@ -16631,8 +16631,8 @@ var require_CronFileParser = __commonJS({
        * @throws If file cannot be read
        */
       static parseFileSync(filePath) {
-        const { readFileSync: readFileSync6 } = __require("fs");
-        const data = readFileSync6(filePath, "utf8");
+        const { readFileSync: readFileSync7 } = __require("fs");
+        const data = readFileSync7(filePath, "utf8");
         return _CronFileParser.#parseContent(data);
       }
       /**
@@ -17770,10 +17770,10 @@ var require_util = __commonJS({
     var codegen_1 = require_codegen();
     var code_1 = require_code();
     function toHash(arr) {
-      const hash = {};
+      const hash2 = {};
       for (const item of arr)
-        hash[item] = true;
-      return hash;
+        hash2[item] = true;
+      return hash2;
     }
     exports.toHash = toHash;
     function alwaysValidSchema(it, schema) {
@@ -19693,7 +19693,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve4.call(this, root, ref);
+      let _sch = resolve5.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -19720,7 +19720,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve4(root, ref) {
+    function resolve5(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -20584,7 +20584,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve4(baseURI, relativeURI, options) {
+    function resolve5(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -20975,7 +20975,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve4,
+      resolve: resolve5,
       resolveComponent,
       equal,
       serialize,
@@ -21106,7 +21106,7 @@ var require_core = __commonJS({
         uriResolver
       };
     }
-    var Ajv2 = class {
+    var Ajv3 = class {
       constructor(opts = {}) {
         this.schemas = {};
         this.refs = {};
@@ -21476,9 +21476,9 @@ var require_core = __commonJS({
         }
       }
     };
-    Ajv2.ValidationError = validation_error_1.default;
-    Ajv2.MissingRefError = ref_error_1.default;
-    exports.default = Ajv2;
+    Ajv3.ValidationError = validation_error_1.default;
+    Ajv3.MissingRefError = ref_error_1.default;
+    exports.default = Ajv3;
     function checkOptions(checkOpts, options, msg, log = "error") {
       for (const key in checkOpts) {
         const opt = key;
@@ -23589,7 +23589,7 @@ var require_ajv = __commonJS({
     var draft7MetaSchema = require_json_schema_draft_07();
     var META_SUPPORT_DATA = ["/properties"];
     var META_SCHEMA_ID = "http://json-schema.org/draft-07/schema";
-    var Ajv2 = class extends core_1.default {
+    var Ajv3 = class extends core_1.default {
       _addVocabularies() {
         super._addVocabularies();
         draft7_1.default.forEach((v) => this.addVocabulary(v));
@@ -23608,11 +23608,11 @@ var require_ajv = __commonJS({
         return this.opts.defaultMeta = super.defaultMeta() || (this.getSchema(META_SCHEMA_ID) ? META_SCHEMA_ID : void 0);
       }
     };
-    exports.Ajv = Ajv2;
-    module.exports = exports = Ajv2;
-    module.exports.Ajv = Ajv2;
+    exports.Ajv = Ajv3;
+    module.exports = exports = Ajv3;
+    module.exports.Ajv = Ajv3;
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.default = Ajv2;
+    exports.default = Ajv3;
     var validate_1 = require_validate();
     Object.defineProperty(exports, "KeywordCxt", { enumerable: true, get: function() {
       return validate_1.KeywordCxt;
@@ -23934,12 +23934,12 @@ var require_dist3 = __commonJS({
     var fastName = new codegen_1.Name("fastFormats");
     var formatsPlugin = (ajv, opts = { keywords: true }) => {
       if (Array.isArray(opts)) {
-        addFormats2(ajv, opts, formats_1.fullFormats, fullName);
+        addFormats3(ajv, opts, formats_1.fullFormats, fullName);
         return ajv;
       }
       const [formats, exportName] = opts.mode === "fast" ? [formats_1.fastFormats, fastName] : [formats_1.fullFormats, fullName];
       const list = opts.formats || formats_1.formatNames;
-      addFormats2(ajv, list, formats, exportName);
+      addFormats3(ajv, list, formats, exportName);
       if (opts.keywords)
         (0, limit_1.default)(ajv);
       return ajv;
@@ -23951,7 +23951,7 @@ var require_dist3 = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats2(ajv, list, fs3, exportName) {
+    function addFormats3(ajv, list, fs3, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
@@ -24096,7 +24096,7 @@ var BUILTIN_ACTION_SPECS = [
   },
   {
     name: "lifecycle.prepare_intake",
-    description: "Validates dev-feature-lifecycle entryMode (issue/roughIdea/existingImpl/existingPr), enforces internal-only skipGates (scope/plan), records anti-spec-anchoring provenance, and validates review models and monitoring mode.",
+    description: "Validates lifecycle entry, internal-only skipGates (scope/plan), review models and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -24115,26 +24115,21 @@ var BUILTIN_ACTION_SPECS = [
         monitoringMode: { type: "string", enum: ["standalone", "portfolio"] },
         portfolioCoordinatorSessionId: { type: "string" },
         portfolioRunId: { type: "string" },
-        reportDestination: { type: "string", enum: ["auto", "markdown", "marginal"] },
-        reportFileName: { type: "string" },
-        marginalDocumentId: { type: "string" },
-        marginalDocumentTitle: { type: "string" },
-        artifactDestinations: { type: "object" }
+        reviewOutputInstructions: { type: ["string", "null"], maxLength: 3e3 }
       }
     },
     outcomes: ["issue", "rough_idea", "existing_impl", "existing_pr", "failure"]
   },
   {
     name: "lifecycle.pin_document",
-    description: "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, shared evolving document identity) and returns pinned document/section metadata.",
+    description: "Validates and pins a local scope or plan evidence reference and its version for review.",
     inputSchema: {
       type: "object",
-      required: ["slot", "artifactRef"],
+      required: ["slot", "artifactRef", "artifactVersion"],
       properties: {
-        slot: { type: "string", enum: ["scope", "plan", "planReview", "implReview", "prReview"] },
-        artifactRef: { type: "string" },
-        artifactPlacement: { type: "object" },
-        pinnedSharedDocRef: { type: "string" }
+        slot: { type: "string", enum: ["scope", "plan"] },
+        artifactRef: { type: "string", minLength: 1 },
+        artifactVersion: { type: "string", minLength: 1 }
       }
     },
     outcomes: ["ok", "failure"]
@@ -24167,7 +24162,7 @@ var BUILTIN_ACTION_SPECS = [
     description: "Deterministic code-enforced verdict evaluator for owning-session moderated reviews: enforces core roster coverage, <=10 panel cap, non-Anthropic pool, debate bounds, revision pinning / stale-signoff invalidation, incomplete-panel never-clean, and 5-review / 4-remediation caps.",
     inputSchema: {
       type: "object",
-      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed"],
+      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed", "findingsReportRef", "reviewerRoster"],
       properties: {
         phase: { type: "string", enum: ["plan", "impl", "pr_feedback"] },
         batchId: { type: "string" },
@@ -24187,7 +24182,10 @@ var BUILTIN_ACTION_SPECS = [
         reviewedHeadSha: { type: "string" },
         expectedArtifactRef: { type: "string" },
         reviewedArtifactRef: { type: "string" },
-        findingsReportRef: { type: "string" },
+        expectedArtifactVersion: { type: "string" },
+        reviewedArtifactVersion: { type: "string" },
+        findingsReportRef: { type: "string", minLength: 1, description: "Verified local evidence path or identifier." },
+        reviewerRoster: { type: "array" },
         findingsSummary: { type: "string" },
         dissentSummary: { type: "string" }
       }
@@ -24345,7 +24343,7 @@ async function sleepUntil(targetAtMs, options = {}) {
     }
     onTick?.(Math.ceil(remainingMs / 1e3));
     const sliceMs = Math.min(remainingMs, 1e3);
-    await new Promise((resolve4, reject) => {
+    await new Promise((resolve5, reject) => {
       if (signal?.aborted) {
         reject(new WaitAbortedError());
         return;
@@ -24356,7 +24354,7 @@ async function sleepUntil(targetAtMs, options = {}) {
       };
       const timer = setTimeout(() => {
         signal?.removeEventListener("abort", onAbort);
-        resolve4();
+        resolve5();
       }, sliceMs);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
@@ -24556,8 +24554,8 @@ function isAuthoringPlaybookId(value) {
 function buildAssembledAuthoringGuide(params) {
   const workflowNotes = [
     "This authoring guide is **trusted, self-contained Loadmaster workflow guidance** bundled with the extension\u2014do not rely on local user skill directories.",
-    "Follow the guide and annotated template faithfully while honoring the run's chosen report destination (`artifactPlacement`) and any per-run stage instruction overrides.",
-    "Do **not** copy or publish this guide text or meta-instructions into human-facing documents\u2014publish only the authored Scope Document or Implementation Plan content itself.",
+    "Use the template for content guidance. Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable local presentation for anything unspecified.",
+    "Keep evidence local, verify its durable reference and version, preserve user edits and omit guide prose. Preferences never authorize publication or bypass approval.",
     "If you delegate authorship or revision to a remote session, send this complete bundled guide inline in the delegation prompt so the remote author has zero dependency on local skills or Loadmaster."
   ];
   if (params.id === "impl-plan") {
@@ -24583,7 +24581,7 @@ function buildAssembledReviewerBrief(params) {
   const sections = [
     `# Specialist Reviewer Brief: ${params.specialist}`,
     [
-      "This brief is **self-contained**. Do not rely on Loadmaster, local Copilot skills, local Marginal documents, or the owning session's filesystem on your host.",
+      "This brief is **self-contained**. Do not rely on Loadmaster, local Copilot skills, local review materials, or the owning session's filesystem on your host.",
       "Inspect only the pinned artifacts/snapshots and target-host repository coordinates provided inline by the owning moderator.",
       "If any required artifact, diff, or repository coordinate is missing or inaccessible on your host, report the review as **incomplete** with the exact missing context instead of guessing.",
       "Stay strictly read-only: do not edit files, push commits, or post comments to GitHub."
@@ -25170,7 +25168,8 @@ function parseStateMachineYaml(yamlText, options) {
         namedSchemas,
         imports,
         effectiveKnownActions,
-        diagnostics
+        diagnostics,
+        options?.actionOutcomes
       );
       if (parsed) {
         states[stateId] = parsed;
@@ -25281,7 +25280,7 @@ function parseStateMachineYaml(yamlText, options) {
   };
   return { ok: true, value: definition, diagnostics };
 }
-function parseSingleState(stateId, raw, namedSchemas, imports, knownActions, diagnostics) {
+function parseSingleState(stateId, raw, namedSchemas, imports, knownActions, diagnostics, actionOutcomes = DEFAULT_ACTION_OUTCOMES) {
   const basePath = `/states/${stateId}`;
   if (!isJsonObject(raw)) {
     diagnostics.push({
@@ -25459,11 +25458,11 @@ function parseSingleState(stateId, raw, namedSchemas, imports, knownActions, dia
           severity: "error",
           code: "unknown_action",
           path: `${basePath}/action`,
-          message: `Unknown built-in action "${actionName}".`
+          message: `Unknown or untrusted action "${actionName}". Install and approve executable plugins locally before use.`
         });
       }
       const transitions = parseTransitions(raw.transitions, `${basePath}/transitions`, diagnostics);
-      const allowedOutcomes = DEFAULT_ACTION_OUTCOMES.get(actionName);
+      const allowedOutcomes = actionOutcomes.get(actionName);
       if (allowedOutcomes) {
         for (const outcomeKey of Object.keys(transitions)) {
           if (outcomeKey !== "exhausted" && !allowedOutcomes.has(outcomeKey)) {
@@ -26171,7 +26170,7 @@ function validateBindingTree(val, path4, diagnostics) {
     message: `Unsupported non-JSON value (${typeof val}) in binding expression.`
   });
 }
-function buildCapabilityAudit(def, resolvedSubmachines) {
+function buildCapabilityAudit(def, resolvedSubmachines, actionIdentities) {
   const actionsUsed = /* @__PURE__ */ new Set();
   const submachinesImported = /* @__PURE__ */ new Set();
   const terminalStates = [];
@@ -26231,8 +26230,10 @@ function buildCapabilityAudit(def, resolvedSubmachines) {
   }
   const requiredInputs = Array.isArray(def.inputs.schema.required) ? def.inputs.schema.required.filter((x) => typeof x === "string") : [];
   const highlights = [];
+  const executableActions = Object.fromEntries([...actionsUsed].filter((name) => !DEFAULT_KNOWN_ACTIONS.has(name)).flatMap((name) => actionIdentities?.[name] ? [[name, actionIdentities[name]]] : []));
+  const customNames = [...actionsUsed].filter((name) => !DEFAULT_KNOWN_ACTIONS.has(name));
   if (actionsUsed.size > 0) {
-    highlights.push(`Built-in actions: ${[...actionsUsed].join(", ")}`);
+    highlights.push(`Actions: ${[...actionsUsed].join(", ")}`);
   } else {
     highlights.push("No direct built-in actions in root graph");
   }
@@ -26254,7 +26255,13 @@ function buildCapabilityAudit(def, resolvedSubmachines) {
   if (submachinesImported.size > 0) {
     highlights.push(`Composes reusable sub-machines: ${[...submachinesImported].join(", ")}`);
   }
-  highlights.push("No arbitrary JavaScript eval; external GitHub polling actions are read-only");
+  if (customNames.length) {
+    highlights.push(`EXECUTABLE third-party actions (full local privileges, no sandbox): ${customNames.join(", ")}`);
+    for (const [name, identity] of Object.entries(executableActions)) {
+      highlights.push(`${name}: ${identity.pluginId}@${identity.version}, SHA-256 ${identity.digest}, trust ${identity.trustMode}`);
+    }
+  }
+  highlights.push("YAML contains no executable code; built-in GitHub polling actions are read-only");
   return {
     workflowName: def.metadata.name,
     version: def.metadata.version,
@@ -26269,7 +26276,8 @@ function buildCapabilityAudit(def, resolvedSubmachines) {
     maxLoopVisits,
     terminalStates,
     requiredInputs,
-    highlights
+    highlights,
+    ...customNames.length ? { executableActions } : {}
   };
 }
 function computeSemanticDiff(base, baseRevision, target) {
@@ -26363,6 +26371,10 @@ function supportsStageInstructions(state) {
   }
 }
 var ENGINE_FORMAT_VERSION = 1;
+function matchesActionPin(pin, identity) {
+  if (!pin || !identity) return pin === identity;
+  return pin.pluginId === identity.pluginId && pin.version === identity.version && pin.digest === identity.digest && pin.trustMode === identity.trustMode;
+}
 
 // src/storage/catalog.ts
 var SAFE_WORKFLOW_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -26391,8 +26403,10 @@ var KNOWN_LEGACY_BUNDLED_DIGESTS = /* @__PURE__ */ new Set([
   // pr-portfolio-watch v1.0.0
   "f98caa2e1b8962d3c06b4a06a2ad4c5c3e0335930874e46731c1c09138caf690",
   // dev-feature-lifecycle v1.0.0
-  "6d37ef429e922f31a3ef0904ad13a4b551532e3a450343be7f356030196907ba"
+  "6d37ef429e922f31a3ef0904ad13a4b551532e3a450343be7f356030196907ba",
   // dev-feature-lifecycle v2.0.0
+  "a9af11159c34e676b5df6e6a3e10826dc167e19e7246ef52f9245eb83eebfe21"
+  // titled dev-feature-lifecycle v2.0.0
 ]);
 function normalizeLf(text) {
   return text.replace(/\r\n/g, "\n");
@@ -26465,12 +26479,18 @@ var WorkflowCatalog = class {
   workspaceDir;
   enableWorkspace;
   knownActions;
+  actionOutcomes;
+  actionIdentities;
+  assertActionIntegrity;
   legacyBundledDigests;
   constructor(options) {
     this.globalDir = options?.globalDir ?? getGlobalCatalogDir();
     this.workspaceDir = options?.workspaceDir;
     this.enableWorkspace = Boolean(options?.enableWorkspace);
     this.knownActions = options?.knownActions;
+    this.actionOutcomes = options?.actionOutcomes;
+    this.actionIdentities = options?.actionIdentities ?? {};
+    this.assertActionIntegrity = options?.assertActionIntegrity;
     this.legacyBundledDigests = options?.legacyBundledDigests ?? KNOWN_LEGACY_BUNDLED_DIGESTS;
     mkdirSync(this.globalDir, { recursive: true });
     mkdirSync(join2(this.globalDir, "revisions"), { recursive: true });
@@ -26508,7 +26528,7 @@ var WorkflowCatalog = class {
     for (const file of files) {
       const target = join2(this.globalDir, file);
       const content = readFileSync2(join2(bundledDir, file), "utf8");
-      const bundledParsed = parseStateMachineYaml(content, { knownActions: this.knownActions });
+      const bundledParsed = parseStateMachineYaml(content, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
       if (!bundledParsed.ok) continue;
       const bundledNorm = normalizeLf(content);
       const bundledDigest = sha256Lf(bundledNorm);
@@ -26559,7 +26579,7 @@ var WorkflowCatalog = class {
       for (const file of files) {
         const filePath = join2(dir, file);
         const yaml = readFileSync2(filePath, "utf8");
-        const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions });
+        const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
         if (!parsed.ok) {
           invalidFiles.push({ filePath, diagnostics: [...parsed.diagnostics] });
           continue;
@@ -26575,7 +26595,7 @@ var WorkflowCatalog = class {
           source,
           filePath,
           updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-          audit: buildCapabilityAudit(def, resolved.ok ? resolved.bundle.submachines : void 0)
+          audit: buildCapabilityAudit(def, resolved.ok ? resolved.bundle.submachines : void 0, this.actionIdentities)
         };
         const existing = byName.get(entry.name) ?? [];
         existing.push(entry);
@@ -26614,7 +26634,8 @@ var WorkflowCatalog = class {
       if (!target) continue;
       const yaml = readFileSync2(target, "utf8");
       const parsed = parseStateMachineYaml(yaml, {
-        knownActions: this.knownActions ?? DEFAULT_KNOWN_ACTIONS
+        knownActions: this.knownActions ?? DEFAULT_KNOWN_ACTIONS,
+        actionOutcomes: this.actionOutcomes
       });
       if (!parsed.ok) continue;
       return {
@@ -26626,7 +26647,7 @@ var WorkflowCatalog = class {
         source,
         filePath: target,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        audit: buildCapabilityAudit(parsed.value),
+        audit: buildCapabilityAudit(parsed.value, void 0, this.actionIdentities),
         yaml,
         definition: parsed.value
       };
@@ -26634,7 +26655,7 @@ var WorkflowCatalog = class {
     return null;
   }
   saveDefinition(yaml, options) {
-    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions });
+    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
     if (!parsed.ok) {
       return {
         ok: false,
@@ -26670,7 +26691,7 @@ var WorkflowCatalog = class {
         source: "global",
         filePath: latestPath,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        audit: buildCapabilityAudit(def),
+        audit: buildCapabilityAudit(def, void 0, this.actionIdentities),
         yaml,
         definition: def
       }
@@ -26708,7 +26729,8 @@ var WorkflowCatalog = class {
    */
   buildDraft(yaml, prefilledInputs) {
     const parsed = parseStateMachineYaml(yaml, {
-      knownActions: this.knownActions ?? DEFAULT_KNOWN_ACTIONS
+      knownActions: this.knownActions ?? DEFAULT_KNOWN_ACTIONS,
+      actionOutcomes: this.actionOutcomes
     });
     if (!parsed.ok) {
       return { ok: false, diagnostics: [...parsed.diagnostics] };
@@ -26753,7 +26775,7 @@ var WorkflowCatalog = class {
         bundle,
         yaml,
         definition: def,
-        audit: buildCapabilityAudit(def, bundle.submachines),
+        audit: buildCapabilityAudit(def, bundle.submachines, bundle.actionIdentities),
         diff,
         diagnostics,
         ...prefilledInputs ? { prefilledInputs } : {},
@@ -26773,7 +26795,7 @@ var WorkflowCatalog = class {
     return this.resolveBundleFromLoaded(rootLoaded);
   }
   resolveBundleFromYaml(yaml) {
-    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions });
+    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
     if (!parsed.ok) {
       return {
         ok: false,
@@ -26789,7 +26811,7 @@ var WorkflowCatalog = class {
       source: "global",
       filePath: resolve2(this.globalDir, `${parsed.value.metadata.name}.yaml`),
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      audit: buildCapabilityAudit(parsed.value),
+      audit: buildCapabilityAudit(parsed.value, void 0, this.actionIdentities),
       yaml,
       definition: parsed.value
     };
@@ -26846,8 +26868,15 @@ var WorkflowCatalog = class {
     const depErr = resolveDeps(rootLoaded.definition);
     if (depErr) return { ok: false, error: depErr };
     const sortedSubDigests = Object.keys(submachines).sort().map((k) => `${k}:${submachines[k].digest}`).join("|");
+    const usedActions = new Set([rootLoaded.definition, ...Object.values(submachines).map((s) => s.definition)].flatMap((def) => Object.values(def.states).flatMap((st) => st.type === "action" ? [st.action] : [])));
+    const actionIdentities = Object.fromEntries([...usedActions].sort().flatMap((name) => this.actionIdentities[name] ? [[name, this.actionIdentities[name]]] : []));
+    try {
+      for (const name of usedActions) this.assertActionIntegrity?.(name);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
     const bundleDigest = computeContentDigest(
-      `v${ENGINE_FORMAT_VERSION}|${rootLoaded.digest}|${sortedSubDigests}`
+      `v${ENGINE_FORMAT_VERSION}|${rootLoaded.digest}|${sortedSubDigests}${Object.keys(actionIdentities).length ? `|${JSON.stringify(actionIdentities)}` : ""}`
     );
     return {
       ok: true,
@@ -26859,7 +26888,8 @@ var WorkflowCatalog = class {
         rootDigest: rootLoaded.digest,
         rootYaml: rootLoaded.yaml,
         root: rootLoaded.definition,
-        submachines
+        submachines,
+        ...Object.keys(actionIdentities).length ? { actionIdentities } : {}
       }
     };
   }
@@ -26881,12 +26911,12 @@ import { toNamespacedPath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 async function tryAcquire(port) {
   const server = createServer((socket) => socket.destroy());
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve5, reject) => {
     server.once("error", (error) => {
-      if (error.code === "EADDRINUSE") resolve4(null);
+      if (error.code === "EADDRINUSE") resolve5(null);
       else reject(error);
     });
-    server.listen({ host: "127.0.0.1", port, exclusive: true }, () => resolve4(server));
+    server.listen({ host: "127.0.0.1", port, exclusive: true }, () => resolve5(server));
   });
 }
 async function withInitializationLock(home, initialize, timeoutMs = 3e4) {
@@ -26910,7 +26940,7 @@ async function withInitializationLock(home, initialize, timeoutMs = 3e4) {
   try {
     return await initialize();
   } finally {
-    await new Promise((resolve4, reject) => acquired.close((error) => error ? reject(error) : resolve4()));
+    await new Promise((resolve5, reject) => acquired.close((error) => error ? reject(error) : resolve5()));
   }
 }
 
@@ -26973,13 +27003,13 @@ function assertNoLinks(home, target) {
   }
 }
 function fileDigest(file) {
-  const hash = createHash4("sha256");
+  const hash2 = createHash4("sha256");
   const fd = openSync(file, "r");
   try {
     const buffer = Buffer.allocUnsafe(64 * 1024);
     let bytes;
-    while ((bytes = readSync(fd, buffer)) > 0) hash.update(buffer.subarray(0, bytes));
-    return hash.digest("hex");
+    while ((bytes = readSync(fd, buffer)) > 0) hash2.update(buffer.subarray(0, bytes));
+    return hash2.digest("hex");
   } finally {
     closeSync(fd);
   }
@@ -27110,7 +27140,7 @@ async function initializeCatalog(options) {
   const home = options.home ?? getDefaultCopilotHome();
   return withInitializationLock(home, () => {
     migrateUnderLock(home);
-    const catalog = new WorkflowCatalog({ globalDir: getGlobalCatalogDir(home), workspaceDir: options.workspaceDir });
+    const catalog = new WorkflowCatalog({ ...options, globalDir: getGlobalCatalogDir(home) });
     catalog.seedBundledWorkflows(options.bundledWorkflowsDir);
     return catalog;
   });
@@ -27320,7 +27350,7 @@ var GhCliApiClient = class {
   }
 };
 function runGh(args, signal) {
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve5, reject) => {
     const child = execFile(
       "gh",
       [...args],
@@ -27339,7 +27369,7 @@ function runGh(args, signal) {
           reject(new Error(`gh api failed: ${detail.slice(0, 400)}`));
           return;
         }
-        resolve4(stdout);
+        resolve5(stdout);
       }
     );
     void child;
@@ -27663,9 +27693,9 @@ async function fetchCommitCiStatus(host, owner, repo, headSha, client, signal) {
       ciState = "none";
     }
     fpEntries.sort();
-    const hash = createHash5("sha256").update(`${ciState}
+    const hash2 = createHash5("sha256").update(`${ciState}
 ${fpEntries.join("\n")}`, "utf8").digest("hex").slice(0, 16);
-    return { ciState, ciFingerprint: `${ciState}:${hash}` };
+    return { ciState, ciFingerprint: `${ciState}:${hash2}` };
   } catch {
     return { ciState: "unknown", ciFingerprint: "unknown" };
   }
@@ -27892,8 +27922,12 @@ async function pollPullRequest(params, client, signal, retryOptions) {
   };
 }
 
-// src/engine/interpreter.ts
-import { createHash as createHash7 } from "node:crypto";
+// src/actions/plugins.ts
+var import_ajv2 = __toESM(require_ajv(), 1);
+var import_ajv_formats2 = __toESM(require_dist3(), 1);
+import { createHash as createHash8 } from "node:crypto";
+import { existsSync as existsSync5, lstatSync as lstatSync3, readdirSync as readdirSync3, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
+import { join as join5, resolve as resolve4 } from "node:path";
 
 // src/definition/bindings.ts
 function isPointerBind(value) {
@@ -28048,47 +28082,47 @@ function computeStableEventId(params) {
   const sigHash = createHash6("sha256").update(payload, "utf8").digest("hex").slice(0, 16);
   return `pr-event:${urlHash}:${sigHash}`;
 }
-function evaluateTargetTransitions(target, snapshot, signals) {
+function evaluateTargetTransitions(target, snapshot2, signals) {
   const newCursor = {
-    headSha: snapshot.headSha,
-    discussionFingerprint: snapshot.discussionFingerprint,
-    ...signals.ci ? { ciState: snapshot.ciState, ciFingerprint: snapshot.ciFingerprint } : {},
-    ...signals.conflicts ? { conflictState: snapshot.conflictState } : {},
-    ...signals.readiness ? { readinessState: snapshot.readinessState } : {}
+    headSha: snapshot2.headSha,
+    discussionFingerprint: snapshot2.discussionFingerprint,
+    ...signals.ci ? { ciState: snapshot2.ciState, ciFingerprint: snapshot2.ciFingerprint } : {},
+    ...signals.conflicts ? { conflictState: snapshot2.conflictState } : {},
+    ...signals.readiness ? { readinessState: snapshot2.readinessState } : {}
   };
-  if (snapshot.merged || snapshot.prState === "closed") {
-    const retiredReason = snapshot.merged ? "merged" : "closed";
+  if (snapshot2.merged || snapshot2.prState === "closed") {
+    const retiredReason = snapshot2.merged ? "merged" : "closed";
     return {
       newCursor,
       eventTypes: [retiredReason],
       retiredReason,
-      deltaReasons: [`PR ${retiredReason} at ${snapshot.headSha.slice(0, 7)} (target retired from portfolio)`]
+      deltaReasons: [`PR ${retiredReason} at ${snapshot2.headSha.slice(0, 7)} (target retired from portfolio)`]
     };
   }
   const eventTypes = [];
   const deltaReasons = [];
   const trimmedCursorSha = target.cursor.headSha.trim();
-  const effectiveCursorSha = trimmedCursorSha === "" || trimmedCursorSha === "baseline" ? snapshot.headSha : trimmedCursorSha;
-  if (snapshot.headSha !== effectiveCursorSha) {
+  const effectiveCursorSha = trimmedCursorSha === "" || trimmedCursorSha === "baseline" ? snapshot2.headSha : trimmedCursorSha;
+  if (snapshot2.headSha !== effectiveCursorSha) {
     eventTypes.push("head_updated");
     deltaReasons.push(
-      `new head commit ${snapshot.headSha.slice(0, 7)} (was ${effectiveCursorSha.slice(0, 7)})`
+      `new head commit ${snapshot2.headSha.slice(0, 7)} (was ${effectiveCursorSha.slice(0, 7)})`
     );
   }
   const trimmedCursorFp = target.cursor.discussionFingerprint.trim();
-  const effectiveCursorFp = trimmedCursorFp === "" || trimmedCursorFp === "baseline" ? snapshot.discussionFingerprint : trimmedCursorFp;
-  if (snapshot.discussionFingerprint !== effectiveCursorFp) {
+  const effectiveCursorFp = trimmedCursorFp === "" || trimmedCursorFp === "baseline" ? snapshot2.discussionFingerprint : trimmedCursorFp;
+  if (snapshot2.discussionFingerprint !== effectiveCursorFp) {
     eventTypes.push("discussion_updated");
     deltaReasons.push(
-      `discussion updated (${snapshot.totalComments} comments, ${snapshot.totalReviews} reviews, ${snapshot.unresolvedReviewThreads} unresolved threads)`
+      `discussion updated (${snapshot2.totalComments} comments, ${snapshot2.totalReviews} reviews, ${snapshot2.unresolvedReviewThreads} unresolved threads)`
     );
   }
   if (signals.ci && target.cursor.ciState !== void 0) {
     const prevCi = target.cursor.ciState;
-    const nextCi = snapshot.ciState;
+    const nextCi = snapshot2.ciState;
     const prevFp = target.cursor.ciFingerprint ?? "";
     const stateChanged = nextCi !== prevCi && !(prevCi === "unknown" && nextCi === "unknown");
-    const failingSetChanged = nextCi === "failing" && prevCi === "failing" && snapshot.ciFingerprint !== prevFp;
+    const failingSetChanged = nextCi === "failing" && prevCi === "failing" && snapshot2.ciFingerprint !== prevFp;
     if (stateChanged || failingSetChanged) {
       eventTypes.push("ci_changed");
       deltaReasons.push(`CI ${prevCi} -> ${nextCi}`);
@@ -28096,7 +28130,7 @@ function evaluateTargetTransitions(target, snapshot, signals) {
   }
   if (signals.conflicts && target.cursor.conflictState !== void 0) {
     const prevConflict = target.cursor.conflictState;
-    const nextConflict = snapshot.conflictState;
+    const nextConflict = snapshot2.conflictState;
     if (nextConflict !== prevConflict && nextConflict !== "unknown") {
       eventTypes.push("conflict_changed");
       deltaReasons.push(`merge conflicts ${prevConflict} -> ${nextConflict}`);
@@ -28104,7 +28138,7 @@ function evaluateTargetTransitions(target, snapshot, signals) {
   }
   if (signals.readiness && target.cursor.readinessState !== void 0) {
     const prevReady = target.cursor.readinessState;
-    const nextReady = snapshot.readinessState;
+    const nextReady = snapshot2.readinessState;
     if (nextReady !== prevReady && nextReady !== "unknown") {
       eventTypes.push("readiness_changed");
       deltaReasons.push(`merge readiness ${prevReady} -> ${nextReady}`);
@@ -28222,7 +28256,7 @@ async function executePortfolioPoll(input, ctx, nowFn = () => Date.now()) {
     async (target) => {
       const polledAtIso = new Date(nowFn()).toISOString();
       try {
-        const snapshot = await fetchPullRequestSignalSnapshot(
+        const snapshot2 = await fetchPullRequestSignalSnapshot(
           {
             prUrl: target.canonicalUrl,
             includeCi: state.signals.ci,
@@ -28231,18 +28265,18 @@ async function executePortfolioPoll(input, ctx, nowFn = () => Date.now()) {
           ctx.githubClient,
           ctx.signal
         );
-        const transition = evaluateTargetTransitions(target, snapshot, state.signals);
+        const transition = evaluateTargetTransitions(target, snapshot2, state.signals);
         let eventId;
         let pendingEvent;
         if (transition.eventTypes.length > 0) {
           eventId = computeStableEventId({
             canonicalUrl: target.canonicalUrl,
             eventTypes: transition.eventTypes,
-            headSha: snapshot.headSha,
-            discussionFingerprint: snapshot.discussionFingerprint,
-            ...state.signals.ci ? { ciFingerprint: snapshot.ciFingerprint } : {},
-            ...state.signals.conflicts ? { conflictState: snapshot.conflictState } : {},
-            ...state.signals.readiness ? { readinessState: snapshot.readinessState } : {},
+            headSha: snapshot2.headSha,
+            discussionFingerprint: snapshot2.discussionFingerprint,
+            ...state.signals.ci ? { ciFingerprint: snapshot2.ciFingerprint } : {},
+            ...state.signals.conflicts ? { conflictState: snapshot2.conflictState } : {},
+            ...state.signals.readiness ? { readinessState: snapshot2.readinessState } : {},
             ...transition.retiredReason ? { retiredReason: transition.retiredReason } : {}
           });
           pendingEvent = {
@@ -28252,13 +28286,13 @@ async function executePortfolioPoll(input, ctx, nowFn = () => Date.now()) {
             retired: transition.retiredReason !== void 0,
             ...transition.retiredReason ? { retiredReason: transition.retiredReason } : {},
             previousHeadSha: target.cursor.headSha,
-            headSha: snapshot.headSha,
-            discussionFingerprint: snapshot.discussionFingerprint,
-            ...state.signals.ci ? { ciState: snapshot.ciState } : {},
-            ...state.signals.conflicts ? { conflictState: snapshot.conflictState } : {},
-            ...state.signals.readiness ? { readinessState: snapshot.readinessState } : {},
+            headSha: snapshot2.headSha,
+            discussionFingerprint: snapshot2.discussionFingerprint,
+            ...state.signals.ci ? { ciState: snapshot2.ciState } : {},
+            ...state.signals.conflicts ? { conflictState: snapshot2.conflictState } : {},
+            ...state.signals.readiness ? { readinessState: snapshot2.readinessState } : {},
             deltaSummary: transition.deltaReasons.join("; "),
-            fencedTitle: fenceUntrustedStringUnconditional(snapshot.prTitle)
+            fencedTitle: fenceUntrustedStringUnconditional(snapshot2.prTitle)
           };
         }
         return {
@@ -28381,341 +28415,20 @@ var DEFAULT_REVIEW_MODELS = [
 var ENTRY_MODES = ["issue", "roughIdea", "existingImpl", "existingPr"];
 var SKIPPABLE_GATES = ["scope", "plan"];
 var MONITORING_MODES = ["standalone", "portfolio"];
-var REPORT_DESTINATIONS = ["auto", "markdown", "marginal"];
-var ARTIFACT_SLOTS = [
-  "scope",
-  "plan",
-  "planReview",
-  "implReview",
-  "prReview"
-];
-var DEFAULT_ARTIFACT_SECTIONS = {
-  scope: "Scope & Requirements",
-  plan: "Implementation Plan",
-  planReview: "Plan Review",
-  implReview: "Implementation Review",
-  prReview: "PR Updates & Review"
-};
 var REASONING_EFFORT_SET = /* @__PURE__ */ new Set(["low", "medium", "high"]);
 var REMEDIATE_ON_SET = /* @__PURE__ */ new Set(["must-fix", "should-fix"]);
 var ENTRY_MODE_SET = new Set(ENTRY_MODES);
 var SKIPPABLE_GATE_SET = new Set(SKIPPABLE_GATES);
 var MONITORING_MODE_SET = new Set(MONITORING_MODES);
-var REPORT_DESTINATION_SET = new Set(REPORT_DESTINATIONS);
-var ARTIFACT_SLOT_SET = new Set(ARTIFACT_SLOTS);
-function sanitizeRelativeReportFileName(raw, fieldName) {
-  if (raw === void 0 || raw === null || raw === "") {
-    return { ok: true };
-  }
-  if (typeof raw !== "string") {
-    return { ok: false, error: `${fieldName} must be a string.` };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  if (/[\r\n\0]/.test(trimmed)) {
-    return { ok: false, error: `${fieldName} cannot contain control characters.` };
-  }
-  const segments = trimmed.split(/[\\/]+/);
-  if (segments.some((s) => s === "..")) {
-    return {
-      ok: false,
-      error: `${fieldName} ("${trimmed}") cannot contain parent directory traversal ("..").`
-    };
-  }
-  if (!/\.(md|markdown)$/i.test(trimmed)) {
-    return {
-      ok: false,
-      error: `${fieldName} ("${trimmed}") must end with ".md" or ".markdown".`
-    };
-  }
-  return { ok: true, value: trimmed };
-}
-function parseOptionalNonEmptyText(raw, fieldName) {
-  if (raw === void 0 || raw === null || raw === "") {
-    return { ok: true };
-  }
-  if (typeof raw !== "string") {
-    return { ok: false, error: `${fieldName} must be a string.` };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  if (/[\r\n\0]/.test(trimmed)) {
-    return { ok: false, error: `${fieldName} cannot contain control characters.` };
-  }
-  return { ok: true, value: trimmed };
-}
-function resolveArtifactPlacementPlan(input) {
-  const rawDefault = input.reportDestination ?? "auto";
-  if (typeof rawDefault !== "string" || !REPORT_DESTINATION_SET.has(rawDefault)) {
-    return {
-      ok: false,
-      error: `Invalid reportDestination "${String(rawDefault)}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`
-    };
-  }
-  const defaultDestination = rawDefault;
-  const fileRes = sanitizeRelativeReportFileName(input.reportFileName, "reportFileName");
-  if (!fileRes.ok) return fileRes;
-  const docIdRes = parseOptionalNonEmptyText(input.marginalDocumentId, "marginalDocumentId");
-  if (!docIdRes.ok) return docIdRes;
-  const docTitleRes = parseOptionalNonEmptyText(input.marginalDocumentTitle, "marginalDocumentTitle");
-  if (!docTitleRes.ok) return docTitleRes;
-  if (defaultDestination === "markdown" && (docIdRes.value || docTitleRes.value)) {
-    return {
-      ok: false,
-      error: 'Conflicting placement inputs: reportDestination is "markdown" but marginalDocumentId/marginalDocumentTitle was provided. Use reportDestination "marginal" or per-stage artifactDestinations.'
-    };
-  }
-  if (defaultDestination === "marginal" && fileRes.value) {
-    return {
-      ok: false,
-      error: 'Conflicting placement inputs: reportDestination is "marginal" but reportFileName was provided. Use reportDestination "markdown" or per-stage artifactDestinations.'
-    };
-  }
-  const rawOverrides = input.artifactDestinations;
-  if (rawOverrides !== void 0 && rawOverrides !== null && (typeof rawOverrides !== "object" || Array.isArray(rawOverrides))) {
-    return {
-      ok: false,
-      error: "artifactDestinations must be an object keyed by scope, plan, planReview, implReview, or prReview."
-    };
-  }
-  const overridesObj = rawOverrides ?? {};
-  for (const key of Object.keys(overridesObj)) {
-    if (!ARTIFACT_SLOT_SET.has(key)) {
-      return {
-        ok: false,
-        error: `Unknown artifactDestinations key "${key}". Expected one of: ${ARTIFACT_SLOTS.join(", ")}.`
-      };
-    }
-  }
-  const slots = {};
-  let hasNonPrimaryGroup = false;
-  for (const slot of ARTIFACT_SLOTS) {
-    const rawSlot = overridesObj[slot];
-    let destination = defaultDestination;
-    let section = DEFAULT_ARTIFACT_SECTIONS[slot];
-    let fileName = fileRes.value;
-    let marginalDocumentId = docIdRes.value;
-    let marginalDocumentTitle = docTitleRes.value;
-    let target;
-    let hasExplicitOverride = false;
-    if (typeof rawSlot === "string") {
-      if (!REPORT_DESTINATION_SET.has(rawSlot)) {
-        return {
-          ok: false,
-          error: `Invalid artifactDestinations.${slot} "${rawSlot}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`
-        };
-      }
-      destination = rawSlot;
-      if (destination !== defaultDestination) {
-        hasExplicitOverride = true;
-        if (destination === "markdown") {
-          marginalDocumentId = void 0;
-          marginalDocumentTitle = void 0;
-        } else if (destination === "marginal") {
-          fileName = void 0;
-        }
-      }
-    } else if (rawSlot !== void 0 && rawSlot !== null) {
-      if (typeof rawSlot !== "object" || Array.isArray(rawSlot)) {
-        return {
-          ok: false,
-          error: `artifactDestinations.${slot} must be a destination string ("auto"|"markdown"|"marginal") or an object.`
-        };
-      }
-      const obj = rawSlot;
-      if (obj.destination !== void 0) {
-        if (typeof obj.destination !== "string" || !REPORT_DESTINATION_SET.has(obj.destination)) {
-          return {
-            ok: false,
-            error: `Invalid artifactDestinations.${slot}.destination "${String(obj.destination)}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`
-          };
-        }
-        destination = obj.destination;
-      }
-      const slotFileRes = sanitizeRelativeReportFileName(obj.fileName, `artifactDestinations.${slot}.fileName`);
-      if (!slotFileRes.ok) return slotFileRes;
-      const slotDocIdRes = parseOptionalNonEmptyText(
-        obj.marginalDocumentId,
-        `artifactDestinations.${slot}.marginalDocumentId`
-      );
-      if (!slotDocIdRes.ok) return slotDocIdRes;
-      const slotDocTitleRes = parseOptionalNonEmptyText(
-        obj.marginalDocumentTitle,
-        `artifactDestinations.${slot}.marginalDocumentTitle`
-      );
-      if (!slotDocTitleRes.ok) return slotDocTitleRes;
-      const slotSectionRes = parseOptionalNonEmptyText(obj.section, `artifactDestinations.${slot}.section`);
-      if (!slotSectionRes.ok) return slotSectionRes;
-      const slotTargetRes = parseOptionalNonEmptyText(obj.target, `artifactDestinations.${slot}.target`);
-      if (!slotTargetRes.ok) return slotTargetRes;
-      if (destination === "markdown" && (slotDocIdRes.value || slotDocTitleRes.value)) {
-        return {
-          ok: false,
-          error: `Conflicting artifactDestinations.${slot}: destination is "markdown" but marginalDocumentId/marginalDocumentTitle was provided.`
-        };
-      }
-      if (destination === "marginal" && slotFileRes.value) {
-        return {
-          ok: false,
-          error: `Conflicting artifactDestinations.${slot}: destination is "marginal" but fileName was provided.`
-        };
-      }
-      if (slotSectionRes.value) section = slotSectionRes.value;
-      if (slotTargetRes.value) target = slotTargetRes.value;
-      const changedDest = destination !== defaultDestination;
-      const changedTarget = Boolean(slotFileRes.value && slotFileRes.value !== fileRes.value) || Boolean(slotDocIdRes.value && slotDocIdRes.value !== docIdRes.value) || Boolean(slotDocTitleRes.value && slotDocTitleRes.value !== docTitleRes.value) || Boolean(slotTargetRes.value);
-      if (changedDest || changedTarget) {
-        hasExplicitOverride = true;
-        fileName = destination === "marginal" ? void 0 : slotFileRes.value ?? (changedDest ? void 0 : fileRes.value);
-        marginalDocumentId = destination === "markdown" ? void 0 : slotDocIdRes.value ?? (changedDest ? void 0 : docIdRes.value);
-        marginalDocumentTitle = destination === "markdown" ? void 0 : slotDocTitleRes.value ?? (changedDest ? void 0 : docTitleRes.value);
-      }
-    }
-    let sharedDocGroup = "primary";
-    if (hasExplicitOverride) {
-      hasNonPrimaryGroup = true;
-      if (marginalDocumentId) {
-        sharedDocGroup = `marginal:${marginalDocumentId.toLowerCase()}`;
-      } else if (fileName) {
-        sharedDocGroup = `markdown:${fileName.replace(/\\/g, "/").toLowerCase()}`;
-      } else if (target) {
-        sharedDocGroup = `target:${target.toLowerCase()}`;
-      } else {
-        sharedDocGroup = `slot:${slot}`;
-      }
-    }
-    slots[slot] = {
-      slot,
-      destination,
-      section,
-      sharedDocGroup,
-      ...fileName ? { fileName } : {},
-      ...marginalDocumentId ? { marginalDocumentId } : {},
-      ...marginalDocumentTitle ? { marginalDocumentTitle } : {},
-      ...target ? { target } : {}
-    };
-  }
-  return {
-    ok: true,
-    plan: {
-      defaultDestination,
-      sharedDocumentMode: hasNonPrimaryGroup ? "split_by_stage" : "single_evolving_doc",
-      ...fileRes.value ? { reportFileName: fileRes.value } : {},
-      ...docIdRes.value ? { marginalDocumentId: docIdRes.value } : {},
-      ...docTitleRes.value ? { marginalDocumentTitle: docTitleRes.value } : {},
-      slots
-    }
-  };
-}
-function splitArtifactRef(ref) {
-  const trimmed = ref.trim();
-  const hashIdx = trimmed.indexOf("#");
-  if (hashIdx === -1) {
-    return { documentRef: trimmed };
-  }
-  const documentRef = trimmed.slice(0, hashIdx).trim();
-  const section = trimmed.slice(hashIdx + 1).trim();
-  return section ? { documentRef, section } : { documentRef };
-}
-function normalizeDocumentIdentity(docRef) {
-  return docRef.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
-function isMarginalArtifactRef(documentRef) {
-  return /^marginal(?::\/\/|:)/i.test(documentRef.trim());
-}
-function isMarkdownArtifactRef(documentRef) {
-  const trimmed = documentRef.trim();
-  if (isMarginalArtifactRef(trimmed)) return false;
-  if (/^https?:\/\//i.test(trimmed)) return false;
-  return /\.(md|markdown)$/i.test(trimmed);
-}
-function validateArtifactPlacementRef(params) {
-  const trimmedRef = params.artifactRef.trim();
-  if (!trimmedRef) {
-    return {
-      ok: false,
-      error: `Artifact reference for "${params.slot}" must be a non-empty durable document reference.`
-    };
-  }
-  if (/^https?:\/\//i.test(trimmedRef)) {
-    return {
-      ok: false,
-      error: `Artifact reference "${trimmedRef}" for "${params.slot}" points to an external HTTP(S) URL. Lifecycle reports must stay local (Marginal document or durable session Markdown file), never published externally.`
-    };
-  }
-  const { documentRef, section: refSection } = splitArtifactRef(trimmedRef);
-  if (!documentRef) {
-    return {
-      ok: false,
-      error: `Artifact reference "${trimmedRef}" for "${params.slot}" is missing its base document identifier before "#".`
-    };
-  }
-  const rawPlan = params.placementPlan && typeof params.placementPlan === "object" && !Array.isArray(params.placementPlan) ? params.placementPlan : null;
-  const slotSpec = rawPlan?.slots?.[params.slot];
-  const expectedDest = slotSpec?.destination ?? "auto";
-  const defaultSection = slotSpec?.section ?? DEFAULT_ARTIFACT_SECTIONS[params.slot];
-  const sharedDocGroup = slotSpec?.sharedDocGroup ?? "primary";
-  const isMarginal = isMarginalArtifactRef(documentRef);
-  const isMarkdown = isMarkdownArtifactRef(documentRef);
-  if (expectedDest === "marginal") {
-    if (!isMarginal) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires an explicit Marginal document reference (marginal://...), got "${trimmedRef}". Never silently fall back from explicit Marginal to Markdown; relay through the local coordinator or block for handoff.`
-      };
-    }
-    if (slotSpec?.marginalDocumentId && !normalizeDocumentIdentity(documentRef).includes(slotSpec.marginalDocumentId.toLowerCase())) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" must target pinned marginalDocumentId "${slotSpec.marginalDocumentId}", got "${trimmedRef}".`
-      };
-    }
-  } else if (expectedDest === "markdown") {
-    if (!isMarkdown) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires a durable Markdown file reference (*.md), got "${trimmedRef}".`
-      };
-    }
-    if (slotSpec?.fileName) {
-      const expectedSuffix = slotSpec.fileName.replace(/\\/g, "/").toLowerCase();
-      if (!normalizeDocumentIdentity(documentRef).endsWith(expectedSuffix)) {
-        return {
-          ok: false,
-          error: `Slot "${params.slot}" must target configured Markdown file "${slotSpec.fileName}", got "${trimmedRef}".`
-        };
-      }
-    }
-  } else {
-    if (!isMarginal && !isMarkdown) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires a Marginal document ref (marginal://...) or Markdown file path (*.md), got "${trimmedRef}".`
-      };
-    }
-  }
-  const existingPinned = typeof params.pinnedSharedDocRef === "string" ? splitArtifactRef(params.pinnedSharedDocRef).documentRef : "";
-  let nextPinned = existingPinned;
-  if (sharedDocGroup === "primary") {
-    if (existingPinned) {
-      if (normalizeDocumentIdentity(documentRef) !== normalizeDocumentIdentity(existingPinned)) {
-        return {
-          ok: false,
-          error: `Slot "${params.slot}" must update the shared evolving document "${existingPinned}" (using a section fragment like "#${defaultSection.toLowerCase().replace(/[^a-z0-9]+/g, "-")}") rather than creating a new document "${documentRef}".`
-        };
-      }
-    } else {
-      nextPinned = documentRef;
-    }
-  }
-  return {
-    ok: true,
-    artifactRef: trimmedRef,
-    documentRef,
-    section: refSection ?? defaultSection,
-    destinationKind: isMarginal ? "marginal" : "markdown",
-    pinnedSharedDocRef: nextPinned
-  };
+function parseEvidenceRef(raw) {
+  if (typeof raw !== "string") return void 0;
+  const ref = raw.trim();
+  const base = ref.split("#", 1)[0]?.trim();
+  if (!base || /[\x00-\x1f\x7f]/.test(ref)) return void 0;
+  if (/^[\\/]{2}/.test(base) || /:\/\//.test(ref)) return void 0;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(base) && !/^[a-z]:[\\/]/i.test(base)) return void 0;
+  if (base.split(/[\\/]/).some((part) => part === "..") || !/[^.\\/\s]/.test(base)) return void 0;
+  return ref;
 }
 function validateNonAnthropicModels(rawModels) {
   if (!Array.isArray(rawModels) || rawModels.length === 0) {
@@ -29002,25 +28715,9 @@ function evaluateModeratedReviewPass(input, enginePassCounts) {
       );
     }
   }
-  const findingsReportRef = typeof input.findingsReportRef === "string" ? input.findingsReportRef.trim() : "";
+  const findingsReportRef = parseEvidenceRef(input.findingsReportRef);
   if (!findingsReportRef) {
-    return fail("findingsReportRef is required and must be a non-empty durable artifact reference.");
-  }
-  const reviewSlot = phase === "plan" ? "planReview" : phase === "impl" ? "implReview" : "prReview";
-  let resolvedReportSection = DEFAULT_ARTIFACT_SECTIONS[reviewSlot];
-  let nextPinnedSharedDocRef = typeof input.pinnedSharedDocRef === "string" && input.pinnedSharedDocRef.trim() || typeof input.priorPinnedSharedDocRef === "string" && input.priorPinnedSharedDocRef.trim() || "";
-  if (input.artifactPlacement !== void 0 && input.artifactPlacement !== null) {
-    const placementRes = validateArtifactPlacementRef({
-      slot: reviewSlot,
-      artifactRef: findingsReportRef,
-      placementPlan: input.artifactPlacement,
-      pinnedSharedDocRef: nextPinnedSharedDocRef
-    });
-    if (!placementRes.ok) {
-      return fail(placementRes.error);
-    }
-    resolvedReportSection = placementRes.section;
-    nextPinnedSharedDocRef = placementRes.pinnedSharedDocRef;
+    return fail("findingsReportRef is required and must identify durable local evidence.");
   }
   const rosterRes = parseReviewerRoster(input.reviewerRoster, assignedRes.ids, allowedModelSet);
   if (!rosterRes.ok) return fail(rosterRes.error);
@@ -29086,11 +28783,11 @@ function evaluateModeratedReviewPass(input, enginePassCounts) {
       );
     }
   } else {
-    if (!expectedArtifactRef || !expectedArtifactVersion) {
-      return fail('Phase "plan" requires non-empty expectedArtifactRef and expectedArtifactVersion.');
+    if (!parseEvidenceRef(expectedArtifactRef) || !expectedArtifactVersion) {
+      return fail('Phase "plan" requires local expectedArtifactRef and expectedArtifactVersion.');
     }
-    if (!reviewedArtifactRef || !reviewedArtifactVersion) {
-      return fail('Phase "plan" requires non-empty reviewedArtifactRef and reviewedArtifactVersion.');
+    if (!parseEvidenceRef(reviewedArtifactRef) || !reviewedArtifactVersion) {
+      return fail('Phase "plan" requires local reviewedArtifactRef and reviewedArtifactVersion.');
     }
   }
   const staleReasons = [];
@@ -29138,8 +28835,6 @@ function evaluateModeratedReviewPass(input, enginePassCounts) {
     maxThreadFollowups,
     reviewerRoster: rosterRes.roster,
     findingsReportRef,
-    findingsReportSection: resolvedReportSection,
-    ...nextPinnedSharedDocRef ? { pinnedSharedDocRef: nextPinnedSharedDocRef } : {},
     ...expectedBaseSha ? { expectedBaseSha } : {},
     ...reviewedBaseSha ? { reviewedBaseSha } : {},
     ...expectedHeadSha ? { expectedHeadSha } : {},
@@ -29342,10 +29037,11 @@ function validateLifecycleIntake(input) {
       'monitoringMode "portfolio" requires an explicit portfolioCoordinatorSessionId for relay registration.'
     );
   }
-  const placementRes = resolveArtifactPlacementPlan(input);
-  if (!placementRes.ok) {
-    return fail(placementRes.error);
+  const instructions = input.reviewOutputInstructions;
+  if (instructions != null && (typeof instructions !== "string" || instructions.length > 3e3)) {
+    return fail("reviewOutputInstructions must be text of at most 3000 characters.");
   }
+  const reviewOutputInstructions = instructions?.trim();
   const scopeApplicable = entryMode === "issue" || entryMode === "roughIdea";
   const planApplicable = entryMode === "issue" || entryMode === "roughIdea";
   const scopeSkipped = scopeApplicable && skipped.has("scope");
@@ -29381,8 +29077,7 @@ function validateLifecycleIntake(input) {
       portfolioCoordinatorSessionId,
       portfolioRunId,
       prWatchPollMinutes: rawPollMinutes,
-      reportDestination: placementRes.plan.defaultDestination,
-      artifactPlacement: placementRes.plan,
+      ...reviewOutputInstructions ? { reviewOutputInstructions } : {},
       reviewModels: [...modelsRes.models],
       reviewReasoningEffort: rawEffort,
       planAddOnSpecialists: planPanelCheck.panel.assignments.filter((a) => a.role === "requested_addon").map((a) => a.specialist),
@@ -29590,7 +29285,7 @@ ${basePrompt}`;
     },
     {
       name: "lifecycle.prepare_intake",
-      description: "Validates dev-feature-lifecycle entryMode, internal-only skipGates (scope/plan), anti-spec-anchoring provenance, non-Anthropic model pool, and monitoring mode.",
+      description: "Validates lifecycle entry, gate provenance, model pool and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
       inputSchema: {
         type: "object"
       },
@@ -29649,46 +29344,28 @@ ${basePrompt}`;
     },
     {
       name: "lifecycle.pin_document",
-      description: "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, no external URLs, shared evolving document identity across stages) and returns pinned document/section metadata alongside passthrough fields.",
+      description: "Validates and pins a local scope or plan evidence reference and its version for review.",
       inputSchema: {
         type: "object",
-        required: ["slot", "artifactRef"]
+        required: ["slot", "artifactRef", "artifactVersion"]
       },
       outcomes: ["ok", "failure"],
       execute: async (input) => {
-        const rawSlot = typeof input.slot === "string" ? input.slot : "";
-        if (!ARTIFACT_SLOTS.includes(rawSlot)) {
+        const { slot, artifactRef, artifactVersion, ...context } = input;
+        const ref = parseEvidenceRef(artifactRef);
+        const version = typeof artifactVersion === "string" ? artifactVersion.trim() : "";
+        if (slot !== "scope" && slot !== "plan" || !ref || !version) {
           return {
             outcome: "failure",
-            output: {
-              error: `Invalid artifact slot "${rawSlot}". Expected one of: ${ARTIFACT_SLOTS.join(", ")}.`
-            }
-          };
-        }
-        const artifactRef = typeof input.artifactRef === "string" ? input.artifactRef : "";
-        const checked = validateArtifactPlacementRef({
-          slot: rawSlot,
-          artifactRef,
-          placementPlan: input.artifactPlacement,
-          pinnedSharedDocRef: input.pinnedSharedDocRef
-        });
-        if (!checked.ok) {
-          return {
-            outcome: "failure",
-            output: { error: checked.error }
+            output: { error: "Expected a scope or plan slot, durable local artifactRef and non-empty artifactVersion." }
           };
         }
         return {
           outcome: "ok",
           output: {
-            ...input,
-            artifactRef: checked.artifactRef,
-            documentRef: checked.documentRef,
-            artifactSection: checked.section,
-            ...rawSlot === "scope" ? { scopeArtifactSection: checked.section } : {},
-            ...rawSlot === "plan" ? { planArtifactSection: checked.section } : {},
-            destinationKind: checked.destinationKind,
-            pinnedSharedDocRef: checked.pinnedSharedDocRef
+            ...context,
+            [`${slot}ArtifactRef`]: ref,
+            [`${slot}ArtifactVersion`]: version
           }
         };
       }
@@ -29791,7 +29468,374 @@ function fenceJsonValue(val, unconditional) {
   return val;
 }
 
+// src/storage/action-state.ts
+import { createHash as createHash7 } from "node:crypto";
+import { existsSync as existsSync4, mkdirSync as mkdirSync4 } from "node:fs";
+import { join as join4 } from "node:path";
+function hash(value) {
+  return createHash7("sha256").update(value).digest("hex");
+}
+function actionStateDirectory(home, pluginId, sessionId) {
+  const namespace = createHash7("sha256").update(JSON.stringify([sessionId, pluginId])).digest("base64url");
+  return join4(actionHome(home), "state", namespace);
+}
+function snapshot(raw) {
+  if (!isPlainObject(raw) || !Number.isSafeInteger(raw.revision) || typeof raw.revision !== "number" || raw.revision < 0) {
+    throw new Error("Invalid persisted plugin state.");
+  }
+  return { revision: raw.revision, value: jsonValue(raw.value) };
+}
+function createActionState(options) {
+  const { home, pluginId, sessionId, runId, visitKey, traceStore, signal } = options;
+  const root = actionStateDirectory(home, pluginId, sessionId);
+  mkdirSync4(root, { recursive: true });
+  let operation = 0;
+  const scopeFile = (scope) => {
+    if (!scope || scope.length > 2048) throw new Error("Plugin state scope must contain 1-2048 characters.");
+    return join4(root, `${hash(scope)}.json`);
+  };
+  const read = async (scope) => {
+    signal.throwIfAborted();
+    options.assertIntegrity?.();
+    const file = scopeFile(scope);
+    return existsSync4(file) ? snapshot(JSON.parse(readLocalFile(file))) : { revision: 0, value: null };
+  };
+  const write = async (scope, expected, raw) => {
+    const value = jsonValue(raw);
+    const receiptId = hash(JSON.stringify([runId, visitKey, operation++]));
+    const receiptFile = join4(root, `${receiptId}.receipt.json`);
+    return withInitializationLock(root, async () => {
+      signal.throwIfAborted();
+      options.assertIntegrity?.();
+      const trace = traceStore.load(runId);
+      if (!trace || trace.sessionId !== sessionId || trace.superseded || ["cancelled", "failed", "blocked", "succeeded"].includes(trace.domainStatus)) {
+        throw new Error("Inactive or superseded workflow cannot mutate plugin state.");
+      }
+      if (existsSync4(receiptFile)) {
+        const receipt = JSON.parse(readLocalFile(receiptFile));
+        if (!isPlainObject(receipt) || receipt.scope !== scope || receipt.expected !== expected || JSON.stringify(receipt.value) !== JSON.stringify(value)) {
+          throw new Error("Plugin state replay differs from the recorded mutation.");
+        }
+        return snapshot(receipt.result);
+      }
+      const current = await read(scope);
+      const file = scopeFile(scope);
+      if (existsSync4(file)) {
+        const saved = JSON.parse(readLocalFile(file));
+        if (isPlainObject(saved) && saved.receiptId === receiptId) {
+          if (saved.expected !== expected || JSON.stringify(saved.value) !== JSON.stringify(value)) throw new Error("Interrupted state mutation differs on replay.");
+          atomicWriteFile(receiptFile, JSON.stringify({ scope, expected, value, result: current }));
+          return current;
+        }
+      }
+      if (!Number.isSafeInteger(expected) || expected >= Number.MAX_SAFE_INTEGER || expected !== current.revision) throw new Error("Plugin state conflict; another visit or watch advanced this scope.");
+      signal.throwIfAborted();
+      options.assertIntegrity?.();
+      const result = { revision: expected + 1, value };
+      atomicWriteFile(file, JSON.stringify({ ...result, receiptId, expected }));
+      atomicWriteFile(receiptFile, JSON.stringify({ scope, expected, value, result }));
+      return result;
+    });
+  };
+  return {
+    read,
+    write,
+    async commitAfterTask(scope, revision, value, task) {
+      const trace = traceStore.load(runId);
+      const before = trace?.visits.find((v) => v.visitKey === task.afterVisitKey && v.stateType === "action" && !v.error && v.outcome !== "failure");
+      const completed = before && trace?.visits.find((v) => v.seq > before.seq && v.stateType === "session_task" && v.submachinePath === before.submachinePath && v.stateId === task.stateId && v.outcome === task.outcome && !v.error);
+      if (!completed || trace?.gateResolutions?.[completed.visitKey]?.outcome !== task.outcome || ["failure", "exhausted", "rejected", "cancelled"].includes(task.outcome)) {
+        throw new Error("Cursor commit requires a successfully completed owning-session task after the observed action visit.");
+      }
+      return write(scope, revision, value);
+    },
+    ownerActive(owner) {
+      const trace = traceStore.load(owner);
+      return Boolean(trace && trace.sessionId === sessionId && !trace.superseded && ["running", "paused", "halted"].includes(trace.domainStatus));
+    }
+  };
+}
+
+// src/actions/plugins.ts
+var PLUGIN_ID = /^[a-z][a-z0-9-]{0,63}$/;
+var ACTION_NAME = /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/;
+var HASH = /^[a-f0-9]{64}$/;
+var pluginSchemas = new import_ajv2.default({ allErrors: true, strictSchema: true, strictTypes: false, allowUnionTypes: true, useDefaults: false });
+(0, import_ajv_formats2.default)(pluginSchemas);
+function jsonValue(value) {
+  const seen = /* @__PURE__ */ new Set();
+  function visit(v) {
+    if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v !== "object" || v === null || seen.has(v)) throw new Error("Expected finite, acyclic JSON data.");
+    seen.add(v);
+    try {
+      if (Array.isArray(v)) {
+        if (Object.keys(v).length !== v.length || Object.getOwnPropertySymbols(v).length) throw new Error("Expected a dense JSON array.");
+        const array = [];
+        for (let index = 0; index < v.length; index += 1) {
+          const descriptor = Object.getOwnPropertyDescriptor(v, String(index));
+          if (!descriptor || !("value" in descriptor)) throw new Error("JSON arrays must not contain accessors.");
+          array.push(visit(descriptor.value));
+        }
+        return array;
+      }
+      if (!isPlainObject(v) || Object.getOwnPropertySymbols(v).length > 0) throw new Error("Expected a plain JSON object.");
+      const out = {};
+      for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(v))) {
+        if (!descriptor.enumerable || !("value" in descriptor) || ["__proto__", "constructor", "prototype"].includes(key)) {
+          throw new Error("JSON data contains an accessor or forbidden property.");
+        }
+        out[key] = visit(descriptor.value);
+      }
+      return out;
+    } finally {
+      seen.delete(v);
+    }
+  }
+  return visit(value);
+}
+function object(value) {
+  const parsed = jsonValue(value);
+  if (!isPlainObject(parsed)) throw new Error("Expected a JSON object.");
+  return parsed;
+}
+function exact(value, keys) {
+  if (Object.keys(value).some((key) => !keys.includes(key))) throw new Error("Unexpected manifest/configuration field.");
+}
+function parseActionManifest(raw) {
+  const m = object(raw);
+  exact(m, ["apiVersion", "id", "version", "description", "actions"]);
+  if (m.apiVersion !== "loadmaster/action-plugin/v1" || typeof m.id !== "string" || !PLUGIN_ID.test(m.id) || typeof m.version !== "string" || !/^\d+\.\d+\.\d+$/.test(m.version) || typeof m.description !== "string" || !m.description.trim() || !Array.isArray(m.actions) || !m.actions.length) {
+    throw new Error("Invalid v1 action plugin manifest.");
+  }
+  const names = /* @__PURE__ */ new Set();
+  const actions = m.actions.map((rawAction) => {
+    const a = object(rawAction);
+    exact(a, ["name", "description", "inputSchema", "outputSchema", "outcomes"]);
+    if (typeof a.name !== "string" || !ACTION_NAME.test(a.name) || DEFAULT_KNOWN_ACTIONS.has(a.name) || names.has(a.name) || typeof a.description !== "string" || !a.description.trim() || !Array.isArray(a.outcomes) || !a.outcomes.length || a.outcomes.some((v) => typeof v !== "string" || !/^[a-z][a-z0-9_]*$/.test(v) || v === "exhausted") || new Set(a.outcomes).size !== a.outcomes.length || !a.outcomes.includes("failure")) {
+      throw new Error("Invalid action declaration, collision, or missing failure outcome.");
+    }
+    names.add(a.name);
+    const inputSchema = object(a.inputSchema);
+    const outputSchema = object(a.outputSchema);
+    for (const schema of [inputSchema, outputSchema]) {
+      let check2 = function(v) {
+        if (v && typeof v === "object") {
+          if (!Array.isArray(v) && ("$ref" in v || "$id" in v)) throw new Error("Plugin schemas must be self-contained (no $ref/$id).");
+          for (const child of Object.values(v)) check2(child);
+        }
+      };
+      var check = check2;
+      check2(schema);
+      pluginSchemas.compile(schema);
+    }
+    return {
+      name: a.name,
+      description: a.description,
+      inputSchema,
+      outputSchema,
+      outcomes: a.outcomes.filter((v) => typeof v === "string")
+    };
+  });
+  return { apiVersion: m.apiVersion, id: m.id, version: m.version, description: m.description, actions };
+}
+function actionHome(home = getDefaultCopilotHome()) {
+  return join5(home, "loadmaster", "actions");
+}
+function readTrust(home) {
+  const file = join5(actionHome(home), "trust.json");
+  if (!existsSync5(file)) return { version: 1, pinned: {}, trustedDirectory: false };
+  const raw = object(JSON.parse(readLocalFile(file)));
+  exact(raw, ["version", "pinned", "trustedDirectory"]);
+  if (raw.version !== 1 || typeof raw.trustedDirectory !== "boolean") throw new Error("Invalid local action trust configuration.");
+  const pinned = object(raw.pinned);
+  const values = {};
+  for (const [id, digest] of Object.entries(pinned)) {
+    if (!PLUGIN_ID.test(id) || typeof digest !== "string" || !HASH.test(digest)) throw new Error("Invalid pinned action identity.");
+    values[id] = digest;
+  }
+  return { version: 1, pinned: values, trustedDirectory: raw.trustedDirectory };
+}
+function readLocalFile(file) {
+  const absolute = resolve4(file);
+  const canonical = resolve4(realpathSync2(absolute));
+  const samePath = process.platform === "win32" ? canonical.toLowerCase() === absolute.toLowerCase() : canonical === absolute;
+  if (lstatSync3(absolute).isSymbolicLink() || !samePath) {
+    throw new Error("Action files must be regular local files without redirected ancestors.");
+  }
+  if (!lstatSync3(absolute).isFile()) throw new Error("Expected a regular action file.");
+  const bytes = readFileSync4(absolute);
+  const text = bytes.toString("utf8");
+  if (!Buffer.from(text, "utf8").equals(bytes)) throw new Error("Action files must contain valid UTF-8.");
+  return text;
+}
+function inspectPlugin(directory) {
+  const manifestText = readLocalFile(join5(directory, "manifest.json"));
+  const source = readLocalFile(join5(directory, "action.mjs"));
+  const configText = existsSync5(join5(directory, "config.json")) ? readLocalFile(join5(directory, "config.json")) : "{}";
+  const manifest = parseActionManifest(JSON.parse(manifestText));
+  const config = object(JSON.parse(configText));
+  if (!source.trim()) throw new Error("Empty action.mjs.");
+  const digest = createHash8("sha256").update(JSON.stringify([manifestText, source, configText])).digest("hex");
+  return { manifest, source, config, digest };
+}
+var ActionPlugins = class {
+  constructor(home = getDefaultCopilotHome()) {
+    this.home = home;
+    let trust;
+    try {
+      trust = readTrust(home);
+    } catch {
+      this.diagnostics.push("Cannot read local action trust configuration; check actions/trust.json. All custom actions are disabled.");
+      return;
+    }
+    const root = actionHome(home);
+    const candidates = Object.keys(trust.pinned).map((id) => ({ id, directory: join5(root, "installed", id), mode: "hash" }));
+    if (trust.trustedDirectory) {
+      const directory = join5(root, "trusted");
+      if (existsSync5(directory)) {
+        try {
+          for (const entry of readdirSync3(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+            if (!entry.isDirectory() || !PLUGIN_ID.test(entry.name)) {
+              this.diagnostics.push(`Ignoring invalid trusted directory entry: ${entry.name}.`);
+              continue;
+            }
+            candidates.push({ id: entry.name, directory: join5(directory, entry.name), mode: "directory" });
+          }
+        } catch {
+          this.diagnostics.push("Cannot enumerate the trusted directory. All custom actions are disabled until conflicts can be checked.");
+          return;
+        }
+      }
+    }
+    const inspected = [];
+    const conflicts = /* @__PURE__ */ new Set();
+    const owners = /* @__PURE__ */ new Map();
+    for (const candidate of candidates) {
+      if (candidate.mode === "directory" && Object.hasOwn(trust.pinned, candidate.id)) {
+        conflicts.add(candidate.id);
+        this.diagnostics.push(`Duplicate plugin ID ${candidate.id} in hash and directory trust; both copies disabled.`);
+      }
+      let plugin;
+      try {
+        plugin = inspectPlugin(candidate.directory);
+        if (plugin.manifest.id !== candidate.id) throw new Error("Plugin directory and manifest ID differ.");
+        if (candidate.mode === "hash" && trust.pinned[candidate.id] !== plugin.digest) throw new Error("Content changed; fresh local approval required.");
+      } catch (error) {
+        this.diagnostics.push(`${candidate.id}: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
+      inspected.push({ plugin, candidate });
+      for (const { name } of plugin.manifest.actions) {
+        const owner = owners.get(name);
+        if (owner && owner !== candidate.id) {
+          conflicts.add(owner);
+          conflicts.add(candidate.id);
+          this.diagnostics.push(`Action collision: ${name}. Plugins ${owner} and ${candidate.id} disabled.`);
+        } else owners.set(name, candidate.id);
+      }
+    }
+    for (const { plugin, candidate } of inspected) {
+      if (conflicts.has(candidate.id)) continue;
+      for (const spec of plugin.manifest.actions) {
+        const identity = {
+          pluginId: candidate.id,
+          version: plugin.manifest.version,
+          digest: plugin.digest,
+          trustMode: candidate.mode
+        };
+        this.identities.set(spec.name, identity);
+        this.actions.set(spec.name, {
+          ...spec,
+          identity,
+          assertIntegrity: () => this.assertCurrent(spec.name, identity),
+          execute: async (input, ctx) => {
+            this.assertCurrent(spec.name, identity);
+            const signal = ctx.signal ?? new AbortController().signal;
+            signal.throwIfAborted();
+            if (!ctx.sessionId) throw new Error("Custom actions require an owning session identity.");
+            let loaded = this.modules.get(plugin.digest);
+            if (!loaded) {
+              loaded = import(`data:text/javascript;base64,${Buffer.from(plugin.source).toString("base64")}#${plugin.digest}`).catch(() => {
+                throw new Error(`Executable plugin ${candidate.id} failed module initialization. Inspect its installed self-contained action.mjs locally; relative/npm imports are unsupported.`);
+              }).then((module) => {
+                if (!isPlainObject(module) && (typeof module !== "object" || module === null)) throw new Error("Invalid action module.");
+                const handlers2 = Reflect.get(module, "actions");
+                if (!isPlainObject(handlers2) || Object.keys(handlers2).sort().join("|") !== plugin.manifest.actions.map((a) => a.name).sort().join("|") || Object.values(handlers2).some((handler2) => typeof handler2 !== "function")) throw new Error("Module exports must match manifest actions.");
+                return handlers2;
+              });
+              this.modules.set(plugin.digest, loaded);
+            }
+            const handlers = await loaded;
+            const handler = handlers[spec.name];
+            if (!handler) throw new Error(`Missing executable action ${spec.name}.`);
+            signal.throwIfAborted();
+            const result = await handler(input, {
+              runId: ctx.runId,
+              visitKey: ctx.visitKey,
+              signal,
+              config: structuredClone(plugin.config),
+              dataDirectory: actionStateDirectory(home, candidate.id, ctx.sessionId),
+              state: createActionState({
+                home,
+                pluginId: candidate.id,
+                sessionId: ctx.sessionId,
+                runId: ctx.runId,
+                visitKey: ctx.visitKey,
+                traceStore: ctx.traceStore,
+                signal,
+                assertIntegrity: () => this.assertCurrent(spec.name, identity)
+              })
+            });
+            signal.throwIfAborted();
+            this.assertCurrent(spec.name, identity);
+            const parsed = object(result);
+            exact(parsed, ["outcome", "output"]);
+            if (typeof parsed.outcome !== "string" || !spec.outcomes.includes(parsed.outcome)) throw new Error("Plugin emitted an undeclared outcome.");
+            const output = jsonValue(parsed.output);
+            const validate = pluginSchemas.compile(spec.outputSchema);
+            if (!validate(output)) throw new Error(`Plugin output validation failed: ${pluginSchemas.errorsText(validate.errors)}`);
+            return { outcome: parsed.outcome, output };
+          }
+        });
+      }
+    }
+  }
+  actions = new Map(createBuiltinActionRegistry());
+  identities = /* @__PURE__ */ new Map();
+  diagnostics = [];
+  modules = /* @__PURE__ */ new Map();
+  parseOptions() {
+    return {
+      knownActions: new Set(this.actions.keys()),
+      actionOutcomes: new Map([...this.actions].map(([name, action]) => [name, /* @__PURE__ */ new Set([...action.outcomes, "failure"])]))
+    };
+  }
+  assertCurrent(name, expected) {
+    const trust = readTrust(this.home);
+    if (expected.trustMode === "hash" ? trust.pinned[expected.pluginId] !== expected.digest : !trust.trustedDirectory) {
+      throw new Error(`Required action ${name} is revoked or no longer trusted.`);
+    }
+    const plugin = inspectPlugin(join5(actionHome(this.home), expected.trustMode === "hash" ? "installed" : "trusted", expected.pluginId));
+    if (plugin.digest !== expected.digest) throw new Error(`Required action ${name} changed since review/launch; reload and review a new run.`);
+  }
+  assertBundle(bundle) {
+    const used = new Set([bundle.root, ...Object.values(bundle.submachines).map((s) => s.definition)].flatMap((def) => Object.values(def.states).flatMap((st) => st.type === "action" ? [st.action] : [])));
+    for (const name of used) {
+      const identity = this.identities.get(name);
+      const pin = bundle.actionIdentities?.[name];
+      if (!this.actions.has(name) || !matchesActionPin(pin, identity)) {
+        throw new Error(`Required action ${name} is missing or differs from the reviewed bundle.`);
+      }
+      if (identity) this.assertCurrent(name, identity);
+    }
+    if (Object.keys(bundle.actionIdentities ?? {}).some((name) => !used.has(name))) throw new Error("Bundle contains unrelated action identities.");
+  }
+};
+
 // src/engine/interpreter.ts
+import { createHash as createHash9 } from "node:crypto";
 var AGENT_POOL_REVIEWER_SCHEMA = {
   type: "object",
   required: ["mustFixCount", "shouldFixCount", "summary", "findings"],
@@ -29815,7 +29859,7 @@ var AGENT_POOL_REVIEWER_SCHEMA = {
   }
 };
 function computeStageToken(runId, visitKey) {
-  return createHash7("sha256").update(`stage:${runId}:${visitKey}`, "utf8").digest("hex").slice(0, 16);
+  return createHash9("sha256").update(`stage:${runId}:${visitKey}`, "utf8").digest("hex").slice(0, 16);
 }
 function resolveRootStateIdForPath(submachinePath, stateId) {
   if (submachinePath === "root" || !submachinePath.startsWith("root/")) {
@@ -30024,12 +30068,23 @@ async function runPinnedBundle(options) {
     traceStore.save(trace);
   }
   const actions = options.actions ?? createBuiltinActionRegistry();
-  const initialInput = bundle.root.initialInput !== void 0 ? evaluateBinding(bundle.root.initialInput, {
-    inputs: inputsObj,
-    input: inputsObj,
-    states: {}
-  }) : inputsObj;
   try {
+    for (const machine of [bundle.root, ...Object.values(bundle.submachines).map((s) => s.definition)]) {
+      for (const state of Object.values(machine.states)) {
+        if (state.type !== "action") continue;
+        const action = actions.get(state.action);
+        const pin = bundle.actionIdentities?.[state.action];
+        if (!action || !matchesActionPin(pin, action.identity)) {
+          throw new Error(`Required action "${state.action}" is missing or changed from its pinned identity.`);
+        }
+        action.assertIntegrity?.();
+      }
+    }
+    const initialInput = bundle.root.initialInput !== void 0 ? evaluateBinding(bundle.root.initialInput, {
+      inputs: inputsObj,
+      input: inputsObj,
+      states: {}
+    }) : inputsObj;
     const result = await executeMachine({
       def: bundle.root,
       bundle,
@@ -30039,6 +30094,7 @@ async function runPinnedBundle(options) {
       runtime,
       traceStore,
       actions,
+      sessionId,
       wakeOwningSession: options.wakeOwningSession,
       githubClient: options.githubClient,
       ...options.playbooks ? { playbooks: options.playbooks } : {},
@@ -30212,8 +30268,9 @@ async function executeMachine(params) {
       case "action": {
         const actionDef = actions.get(state.action);
         if (!actionDef) {
-          throw new Error(`Unknown built-in action "${state.action}" in state "${currentStateId}".`);
+          throw new Error(`Unknown action "${state.action}" in state "${currentStateId}".`);
         }
+        actionDef.assertIntegrity?.();
         const rawWith = state.with ? evaluateBinding(state.with, scope) : currentInput;
         let ranProducer = false;
         const rawJournal = await runtime.step(visitKey, async () => {
@@ -30242,6 +30299,7 @@ async function executeMachine(params) {
               isJsonObject(validated.value) ? validated.value : {},
               {
                 runId: runtime.runId,
+                sessionId: params.sessionId,
                 visitKey,
                 signal: runtime.signal,
                 now,
@@ -31101,6 +31159,7 @@ ${JSON.stringify(resolvedOutputSchema, null, 2)}
           runtime,
           traceStore,
           actions,
+          sessionId: params.sessionId,
           wakeOwningSession,
           githubClient: githubClient2,
           ...playbooks ? { playbooks } : {},
@@ -31266,8 +31325,8 @@ ${JSON.stringify(resolvedOutputSchema, null, 2)}
 }
 
 // src/storage/portfolio-store.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync4 } from "node:fs";
-import { join as join4 } from "node:path";
+import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync5 } from "node:fs";
+import { join as join6 } from "node:path";
 var MIN_POLL_MINUTES = 0.25;
 var MAX_POLL_MINUTES = 1440;
 var MAX_IDENTIFIER_LEN = 128;
@@ -31483,13 +31542,13 @@ var PortfolioStore = class {
   }
   filePath(runId) {
     const safeId = runId.replace(/[^A-Za-z0-9._-]/g, "_");
-    return join4(this.dir, `${safeId}.portfolio.json`);
+    return join6(this.dir, `${safeId}.portfolio.json`);
   }
   load(runId) {
     const file = this.filePath(runId);
-    if (!existsSync4(file)) return null;
+    if (!existsSync6(file)) return null;
     try {
-      const parsed = JSON.parse(readFileSync4(file, "utf8"));
+      const parsed = JSON.parse(readFileSync5(file, "utf8"));
       if (!isPortfolioState(parsed)) return null;
       return parsed;
     } catch {
@@ -31497,7 +31556,7 @@ var PortfolioStore = class {
     }
   }
   save(state) {
-    mkdirSync4(this.dir, { recursive: true });
+    mkdirSync5(this.dir, { recursive: true });
     atomicWriteFile(this.filePath(state.runId), JSON.stringify(state, null, 2));
   }
   /**
@@ -31813,8 +31872,8 @@ function summarizePortfolioState(state) {
 }
 
 // src/storage/trace-store.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync5, readdirSync as readdirSync3, readFileSync as readFileSync5 } from "node:fs";
-import { join as join5 } from "node:path";
+import { existsSync as existsSync7, mkdirSync as mkdirSync6, readdirSync as readdirSync4, readFileSync as readFileSync6 } from "node:fs";
+import { join as join7 } from "node:path";
 var MAX_PR_LABEL_LEN = 64;
 function formatPrUrlLabel(rawUrl) {
   const parsed = parsePullRequestUrl(rawUrl);
@@ -31885,9 +31944,9 @@ function deriveRunDisplayLabel(runId, inputs) {
 function resolveSessionTraceDir(sessionId, workspacePath) {
   const safeSession = sessionId.replace(/[^A-Za-z0-9._-]/g, "_");
   if (workspacePath && workspacePath.trim().length > 0) {
-    return join5(workspacePath, "files", "loadmaster", "runs");
+    return join7(workspacePath, "files", "loadmaster", "runs");
   }
-  return join5(getDefaultCopilotHome(), "loadmaster", "artifacts", "sessions", safeSession, "runs");
+  return join7(getDefaultCopilotHome(), "loadmaster", "artifacts", "sessions", safeSession, "runs");
 }
 var VALID_DOMAIN_STATUSES = /* @__PURE__ */ new Set([
   "running",
@@ -32004,7 +32063,7 @@ var TraceStore = class {
   listeners = /* @__PURE__ */ new Set();
   constructor(dir) {
     this.dir = dir;
-    mkdirSync5(this.dir, { recursive: true });
+    mkdirSync6(this.dir, { recursive: true });
     this.portfolioStore = new PortfolioStore(this.dir);
   }
   getDirectory() {
@@ -32024,13 +32083,13 @@ var TraceStore = class {
   }
   filePath(runId) {
     const safe = runId.replace(/[^A-Za-z0-9._-]/g, "_");
-    return join5(this.dir, `${safe}.json`);
+    return join7(this.dir, `${safe}.json`);
   }
   load(runId) {
     const p = this.filePath(runId);
-    if (!existsSync5(p)) return null;
+    if (!existsSync7(p)) return null;
     try {
-      const raw = readFileSync5(p, "utf8");
+      const raw = readFileSync6(p, "utf8");
       const parsed = JSON.parse(raw);
       return isRunTraceProjection(parsed) ? parsed : null;
     } catch {
@@ -32246,14 +32305,14 @@ var TraceStore = class {
     }
   }
   listSummaries() {
-    if (!existsSync5(this.dir)) return [];
-    const files = readdirSync3(this.dir).filter(
+    if (!existsSync7(this.dir)) return [];
+    const files = readdirSync4(this.dir).filter(
       (f) => f.endsWith(".json") && !f.endsWith(".portfolio.json")
     );
     const items = [];
     for (const file of files) {
       try {
-        const parsed = JSON.parse(readFileSync5(join5(this.dir, file), "utf8"));
+        const parsed = JSON.parse(readFileSync6(join7(this.dir, file), "utf8"));
         if (!isRunTraceProjection(parsed)) continue;
         const trace = parsed;
         items.push({
@@ -32647,7 +32706,7 @@ data: ${JSON.stringify({ sessionId: bridge2.sessionId })}
           updatedAt: loaded.updatedAt,
           rawYaml: loaded.yaml,
           definition: loaded.definition,
-          audit: resolvedBundle.ok ? buildCapabilityAudit(loaded.definition, resolvedBundle.bundle.submachines) : loaded.audit
+          audit: resolvedBundle.ok ? buildCapabilityAudit(loaded.definition, resolvedBundle.bundle.submachines, resolvedBundle.bundle.actionIdentities) : loaded.audit
         });
         return;
       }
@@ -32686,7 +32745,7 @@ data: ${JSON.stringify({ sessionId: bridge2.sessionId })}
           updatedAt: saved.updatedAt,
           rawYaml: saved.yaml,
           definition: saved.definition,
-          audit: resolvedBundle.ok ? buildCapabilityAudit(saved.definition, resolvedBundle.bundle.submachines) : saved.audit
+          audit: resolvedBundle.ok ? buildCapabilityAudit(saved.definition, resolvedBundle.bundle.submachines, resolvedBundle.bundle.actionIdentities) : saved.audit
         });
         return;
       }
@@ -32994,9 +33053,9 @@ data: ${JSON.stringify({ sessionId: bridge2.sessionId })}
       });
     }
   });
-  await new Promise((resolve4, reject) => {
+  await new Promise((resolve5, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve4());
+    server.listen(0, "127.0.0.1", () => resolve5());
   });
   const addr = server.address();
   if (!addr || typeof addr === "string") {
@@ -33018,7 +33077,7 @@ data: ${JSON.stringify({ sessionId: bridge2.sessionId })}
         }
       }
       sseClients.clear();
-      await new Promise((resolve4) => server.close(() => resolve4()));
+      await new Promise((resolve5) => server.close(() => resolve5()));
     }
   };
 }
@@ -33097,7 +33156,7 @@ states:
 
 All states support optional \`title\`, \`description\`, \`stage: { id, label?, category?: "agent" | "sot_review" | "human_gate" | "watch" | "action" }\`, \`metadata\`, \`maxVisits\`, \`inputSchema\`, and \`outputSchema\`.
 
-1. \`action\` \u2014 runs a built-in deterministic action (zero LLM turns).
+1. \`action\` \u2014 runs a built-in or explicitly installed/trusted executable action (zero LLM turns in the engine).
    - Fields: \`action\`, \`with\` (bindings), \`transitions\` (outcomes must belong to the action's declared outcome set).
 2. \`decision\` \u2014 deterministic branching using declarative predicates (zero LLM turns).
    - Fields: \`cases: [{ when: <Condition | Condition[]>, outcome: <name> }]\`, \`defaultOutcome\`, \`transitions\`.
@@ -33116,6 +33175,22 @@ All states support optional \`title\`, \`description\`, \`stage: { id, label?, c
 
 ## Bindings & Templates (Zero Eval)
 
+## Executable Action Plugins
+
+The \`loadmaster_guide\` result lists currently trusted \`executableActions\` with schemas,
+outcomes and SHA-256 identities, plus \`pluginDiagnostics\`. Use only these registered names.
+Third-party code has full local privileges; Loadmaster provides no sandbox.
+YAML never contains inline executable code or plugin paths and cannot install, trust,
+enable a directory or elevate permissions. Mere validation/catalog inspection never imports code.
+The operator installs/approves plugins using the separate local \`action-admin.mjs\` CLI;
+never offer approval as a workflow or agent stage. Reviewed/launched bundles pin exact
+manifest, executable and local configuration content, including transitive submachine actions.
+Missing, changed or revoked required artifacts stop launch/resume explicitly.
+Author/install/update/revoke instructions and the versioned TypeScript contract ship in
+\`action-api/\`; the optional Git example ships in \`action-examples/git-branch/\` and is never seeded or trusted automatically.
+
+## Binding Rules
+
 - Pointer binding: \`{ "$bind": "/inputs/prUrl" }\` or \`{ "$bind": "/states/poll_pr/output/headSha" }\` or \`{ "$bind": "/input/..." }\`
 - Template binding (single-key object): \`{ "$template": "PR {{inputs.prUrl}} updated" }\`
 - Safe \`{{placeholder}}\` interpolation in \`session.wake\` \`promptTemplate\` using \`templateValues\` (external string values are automatically fenced as untrusted data).
@@ -33130,18 +33205,18 @@ For multi-PR \`pr-portfolio-watch\` runs, use \`loadmaster_portfolio\` (\`action
 
 ## Moderated Specialist Reviews (\`loadmaster_review_playbooks\`)
 
-For owning-session moderated multi-specialist reviews (used by \`dev-feature-lifecycle\` v2.0.0), use \`loadmaster_review_playbooks\`:
+For owning-session moderated multi-specialist reviews (used by \`dev-feature-lifecycle\` v3.0.0), use \`loadmaster_review_playbooks\`:
 - \`action: "list"\` \u2014 lists all 13 packaged specialist playbooks and mandatory core rosters (\`plan\`: 5 core; \`impl\` / \`pr_feedback\`: 6 core).
 - \`action: "compose_panel"\` \u2014 validates add-ons (\`<= 10\` total panel cap), non-Anthropic model pool, explicit reasoning effort (\`medium\` default), and standard context tier.
 - \`action: "get_playbook"\` \u2014 called on the owning host (where Loadmaster is installed); returns \`assembledBrief\`, a self-contained reviewer brief inlining the specialist playbook, perspective overlay, shared Toulmin evidence protocol, and Type-Driven Development guide (for \`type-safety\`) with zero local relative file dependencies. Send \`assembledBrief\` inline to every new or replacement reviewer (local or remote) along with pinned artifacts/snapshots and target-host repo coordinates. \`shared-protocol\` and \`type-driven-development\` are auto-inlined, not standalone specialist IDs. Keep individual per-specialist reports and debate notes in run/phase/pass-scoped internal working storage (never human-facing docs, gate summaries, external posts, or transcripts).
-- \`action: "list_authoring"\` and \`action: "get_authoring_playbook"\` (\`guide: "scope-doc" | "impl-plan"\`) \u2014 distinct bundled coordinator authoring guides & annotated templates (never valid specialist IDs; \`impl-plan\` automatically inlines \`type-driven-development.md\`). Any \`session_task\` with \`authoringPlaybook: scope-doc | impl-plan\` automatically receives the complete untruncated guide in a trusted section outside \`<untrusted-data>\` (while keeping per-run instruction overrides and report destinations, failing explicitly if missing, and requiring inline handoff if delegating authorship to a remote session).
-Pair moderated review \`session_task\` stages with \`review.evaluate_verdict\` and \`lifecycle.pin_document\` to enforce report placement (\`reportDestination: "auto" | "markdown" | "marginal"\`, shared evolving document identity, and optional \`artifactDestinations\` per-stage overrides), engine-owned per-phase/per-batch pass ledgers, roster/model/add-on completeness, full 40-char base/head SHA and artifact version pinning, debate bounds, and 5-review / 4-remediation pass caps in code. Every \`session_task\` automatically receives its bound \`with:\` values in an untrusted \`## Stage Context (Untrusted Data)\` block even when custom instructions are active.
+- \`action: "list_authoring"\` and \`action: "get_authoring_playbook"\` (\`guide: "scope-doc" | "impl-plan"\`) \u2014 distinct bundled coordinator authoring guides & annotated templates (never valid specialist IDs; \`impl-plan\` automatically inlines \`type-driven-development.md\`). Any \`session_task\` with \`authoringPlaybook: scope-doc | impl-plan\` automatically receives the complete untruncated guide in a trusted section outside \`<untrusted-data>\` (while keeping per-run instruction overrides and review output preferences, failing explicitly if missing, and requiring inline handoff if delegating authorship to a remote session).
+Pair moderated review \`session_task\` stages with \`review.evaluate_verdict\` and \`lifecycle.pin_document\` to enforce local evidence references, engine-owned per-phase/per-batch pass ledgers, roster/model/add-on completeness, full 40-char base/head SHA and artifact version pinning, debate bounds, and 5-review / 4-remediation pass caps in code. Optional \`reviewOutputInstructions\` text guides presentation across stages. The session chooses unspecified details and verifies each local reference (which may identify a collection). Preferences never authorize publishing or bypass approvals. Every \`session_task\` automatically receives its bound \`with:\` values in an untrusted \`## Stage Context (Untrusted Data)\` block even when custom instructions are active.
 
 ## Recommended Authoring Flow
 
 1. Call \`loadmaster_validate\` with \`{ yaml }\` to verify schema, action outcomes, bindings, and graph reachability.
 2. Call \`loadmaster_propose\` with \`{ yaml, prefillInputs? }\` to stage the validated draft (with resolved transitive submachines) for visual human review.
-3. Open the \`loadmaster\` canvas so the user can visually inspect the Capability & Contract Audit, React Flow graph, and semantic diff, then click **Approve & Save** or **Approve & Launch**.
+3. Open the \`loadmaster\` canvas so the user can inspect the Capability & Contract Audit, React Flow graph, and semantic diff. Choose **Approve & Save** to save only, or **Approve & Start\u2026** to review inputs and confirm with **Approve & Start**.
 `;
 
 // src/extension/follow-up-resume.ts
@@ -33677,6 +33752,7 @@ var loadmasterRunWorkflow = defineWorkflow({
         traceStore: rt.traceStore,
         githubClient,
         playbooks: rt.playbooks,
+        actions: rt.plugins.actions,
         wakeOwningSession: async (prompt, options) => {
           const deliveryMode = options?.deliveryMode ?? "immediate";
           const msgId = await rt.session.send({ prompt, mode: deliveryMode });
@@ -33693,6 +33769,7 @@ var loadmasterRunWorkflow = defineWorkflow({
 });
 async function startPinnedBundleRun(bundle, inputs, stageInstructionOverrides) {
   const rt = requireRuntime();
+  rt.plugins.assertBundle(bundle);
   const validated = validateAgainstSchema(
     bundle.root.inputs.schema,
     inputs,
@@ -33794,8 +33871,8 @@ function resumeWorkflowRunInternal(runId, opts) {
     }
     enteredAttemptRuns.delete(runId);
     let resolveAdmitted = null;
-    const admissionSignal = new Promise((resolve4) => {
-      resolveAdmitted = () => resolve4("admitted");
+    const admissionSignal = new Promise((resolve5) => {
+      resolveAdmitted = () => resolve5("admitted");
       pendingResumeAdmissions.set(runId, resolveAdmitted);
     });
     const rawResumePromise = rt.session.workflow.resume(runId);
@@ -33806,8 +33883,8 @@ function resumeWorkflowRunInternal(runId, opts) {
         (err) => ({ kind: "rejected", err })
       ),
       admissionSignal.then(() => ({ kind: "admitted" })),
-      new Promise((resolve4) => {
-        fallbackTimer = setTimeout(() => resolve4({ kind: "pending" }), 250);
+      new Promise((resolve5) => {
+        fallbackTimer = setTimeout(() => resolve5({ kind: "pending" }), 250);
       })
     ]).finally(() => {
       if (fallbackTimer !== void 0) clearTimeout(fallbackTimer);
@@ -34469,12 +34546,24 @@ var loadmasterCanvas = createCanvas({
 var tools = [
   {
     name: "loadmaster_guide",
-    description: "Returns the Loadmaster v1 YAML state-machine authoring guide, built-in actions, and schema rules.",
+    description: "Returns the Loadmaster v1 authoring guide, built-in and trusted executable actions, schemas, pinned identities and plugin diagnostics.",
     parameters: { type: "object", properties: {} },
     handler() {
       const rt = requireRuntime();
       return {
         guide: LOADMASTER_AUTHORING_GUIDE,
+        executableActions: [...rt.plugins.identities].map(([name, identity]) => {
+          const action = rt.plugins.actions.get(name);
+          return {
+            name,
+            ...identity,
+            description: action?.description,
+            inputSchema: action?.inputSchema,
+            outputSchema: action?.outputSchema,
+            outcomes: action?.outcomes
+          };
+        }),
+        pluginDiagnostics: rt.plugins.diagnostics,
         catalogWorkflows: rt.catalog.list().entries.map((w) => ({
           name: w.name,
           version: w.version,
@@ -34500,24 +34589,26 @@ var tools = [
       if (typeof args.yaml !== "string") {
         return { ok: false, diagnostics: [{ path: "/yaml", message: "yaml must be a string." }] };
       }
-      const parsed = parseStateMachineYaml(args.yaml);
+      const parsed = parseStateMachineYaml(args.yaml, rt.plugins.parseOptions());
       if (!parsed.ok) {
         return { ok: false, diagnostics: parsed.diagnostics };
       }
+      const resolved = rt.catalog.resolveBundleFromYaml(args.yaml);
+      if (!resolved.ok) return { ok: false, diagnostics: [{ path: "/imports", message: resolved.error }] };
       const existing = rt.catalog.get(parsed.value.metadata.name);
       return {
         ok: true,
         name: parsed.value.metadata.name,
         version: parsed.value.metadata.version,
         existingDigest: existing?.digest ?? null,
-        audit: buildCapabilityAudit(parsed.value),
+        audit: buildCapabilityAudit(parsed.value, resolved.bundle.submachines, resolved.bundle.actionIdentities),
         diagnostics: parsed.diagnostics
       };
     }
   },
   {
     name: "loadmaster_propose",
-    description: "Validates and stages a YAML workflow draft in the Loadmaster canvas for visual human review (Approve & Save / Approve & Launch).",
+    description: "Validates and stages a YAML workflow draft in the Loadmaster canvas for human review (Approve & Save, or Approve & Start\u2026 followed by Approve & Start).",
     parameters: {
       type: "object",
       required: ["yaml"],
@@ -34539,7 +34630,7 @@ var tools = [
         bundleDigest: draft.bundleDigest,
         audit: draft.audit,
         diff: draft.diff,
-        nextStep: "Open the 'loadmaster' canvas so the user can review and click Approve & Save or Approve & Launch."
+        nextStep: "Open the 'loadmaster' canvas for review. Choose Approve & Save to save only, or Approve & Start\u2026 to review inputs and confirm with Approve & Start."
       };
     }
   },
@@ -35044,7 +35135,11 @@ async function main() {
     tools: { definitions: tools }
   });
   const { bundledWorkflowsDir, bundledPlaybooksDir } = resolveAssetDirs(__dirname);
+  const plugins = new ActionPlugins();
   const catalog = await initializeCatalog({
+    ...plugins.parseOptions(),
+    actionIdentities: Object.fromEntries(plugins.identities),
+    assertActionIntegrity: (name) => plugins.actions.get(name)?.assertIntegrity?.(),
     bundledWorkflowsDir,
     workspaceDir: session.workspacePath ? path3.join(session.workspacePath, ".loadmaster", "workflows") : void 0
   });
@@ -35060,7 +35155,8 @@ async function main() {
       wakeCount: trace.outbox.filter((e) => e.status === "admitted").length
     });
   });
-  runtimeState = { session, catalog, traceStore, playbooks };
+  runtimeState = { session, catalog, traceStore, playbooks, plugins };
+  for (const diagnostic of plugins.diagnostics) await session.log(`Loadmaster executable action unavailable: ${diagnostic}`);
   await session.log(
     `Loadmaster ready (session=${session.sessionId}, catalog=${catalog.list().entries.length} workflows)`
   );

@@ -45,6 +45,10 @@ Inspect and retain the paired head/discussion cursor before re-arming.
 A halted run can be resumed from history. An unchanged baseline poll is
 expected to stay quiet; use PR Reviewer Watch for an initial verification pass.
 
+An `exceeded maxTotalVisits` error means the run failed. Start a new run.
+For a [Git branch watch](git-branch-watch.md#persistence-restart-and-reset),
+keep the same session and watch settings to continue from the saved commit.
+
 In a portfolio, inspect per-target success times and errors. One PR's failure
 does not terminate the other targets. Check trusted owner routing metadata if
 events reach the coordinator but not the intended owner.

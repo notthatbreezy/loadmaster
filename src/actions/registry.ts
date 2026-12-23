@@ -9,17 +9,16 @@ import {
 } from "./github-pr.js";
 import { executePortfolioPoll } from "./portfolio-watch.js";
 import {
-  ARTIFACT_SLOTS,
   evaluateModeratedReviewPass,
-  validateArtifactPlacementRef,
+  parseEvidenceRef,
   validateLifecycleIntake,
-  type ArtifactSlot,
 } from "../review/moderated-review.js";
 
 export type WakeDeliveryMode = "immediate" | "enqueue";
 
 export interface ActionExecutionContext {
   readonly runId: string;
+  readonly sessionId?: string;
   readonly visitKey: string;
   readonly signal?: AbortSignal;
   readonly now?: () => number;
@@ -41,7 +40,10 @@ export interface BuiltinActionDefinition {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: JsonSchemaObject;
+  readonly outputSchema?: JsonSchemaObject;
   readonly outcomes: readonly string[];
+  readonly identity?: import("../definition/types.js").PinnedActionIdentity;
+  readonly assertIntegrity?: () => void;
   readonly execute: (input: JsonObject, ctx: ActionExecutionContext) => Promise<ActionResult>;
 }
 
@@ -248,7 +250,7 @@ export function createBuiltinActionRegistry(): ReadonlyMap<string, BuiltinAction
     {
       name: "lifecycle.prepare_intake",
       description:
-        "Validates dev-feature-lifecycle entryMode, internal-only skipGates (scope/plan), anti-spec-anchoring provenance, non-Anthropic model pool, and monitoring mode.",
+        "Validates lifecycle entry, gate provenance, model pool and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
       inputSchema: {
         type: "object",
       },
@@ -327,46 +329,28 @@ export function createBuiltinActionRegistry(): ReadonlyMap<string, BuiltinAction
     {
       name: "lifecycle.pin_document",
       description:
-        "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, no external URLs, shared evolving document identity across stages) and returns pinned document/section metadata alongside passthrough fields.",
+        "Validates and pins a local scope or plan evidence reference and its version for review.",
       inputSchema: {
         type: "object",
-        required: ["slot", "artifactRef"],
+        required: ["slot", "artifactRef", "artifactVersion"],
       },
       outcomes: ["ok", "failure"],
       execute: async (input): Promise<ActionResult> => {
-        const rawSlot = typeof input.slot === "string" ? input.slot : "";
-        if (!(ARTIFACT_SLOTS as readonly string[]).includes(rawSlot)) {
+        const { slot, artifactRef, artifactVersion, ...context } = input;
+        const ref = parseEvidenceRef(artifactRef);
+        const version = typeof artifactVersion === "string" ? artifactVersion.trim() : "";
+        if ((slot !== "scope" && slot !== "plan") || !ref || !version) {
           return {
             outcome: "failure",
-            output: {
-              error: `Invalid artifact slot "${rawSlot}". Expected one of: ${ARTIFACT_SLOTS.join(", ")}.`,
-            },
-          };
-        }
-        const artifactRef = typeof input.artifactRef === "string" ? input.artifactRef : "";
-        const checked = validateArtifactPlacementRef({
-          slot: rawSlot as ArtifactSlot,
-          artifactRef,
-          placementPlan: input.artifactPlacement,
-          pinnedSharedDocRef: input.pinnedSharedDocRef,
-        });
-        if (!checked.ok) {
-          return {
-            outcome: "failure",
-            output: { error: checked.error },
+            output: { error: "Expected a scope or plan slot, durable local artifactRef and non-empty artifactVersion." },
           };
         }
         return {
           outcome: "ok",
           output: {
-            ...input,
-            artifactRef: checked.artifactRef,
-            documentRef: checked.documentRef,
-            artifactSection: checked.section,
-            ...(rawSlot === "scope" ? { scopeArtifactSection: checked.section } : {}),
-            ...(rawSlot === "plan" ? { planArtifactSection: checked.section } : {}),
-            destinationKind: checked.destinationKind,
-            pinnedSharedDocRef: checked.pinnedSharedDocRef,
+            ...context,
+            [`${slot}ArtifactRef`]: ref,
+            [`${slot}ArtifactVersion`]: version,
           },
         };
       },

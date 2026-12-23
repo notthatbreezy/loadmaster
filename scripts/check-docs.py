@@ -89,6 +89,9 @@ def check(site):
     if "docs/starters.md" not in readme or "```mermaid" in readme:
         errors.append("Link README to docs/starters.md without duplicating diagrams.")
     index_source = (root / "docs" / "index.md").read_text(encoding="utf-8")
+    for guide in ("how-to/git-branch-watch", "reference/custom-actions"):
+        if site / guide / "index.html" not in pages:
+            errors.append(f"Missing optional action guide: {guide}.")
     for reader_page in (root / "docs").rglob("*.md"):
         if reader_page.name != "index.md" and reader_page.relative_to(root / "docs").as_posix() not in index_source:
             errors.append(f"Home page lacks a task link to {reader_page.relative_to(root / 'docs')}.")

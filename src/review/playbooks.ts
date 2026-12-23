@@ -255,8 +255,8 @@ function buildAssembledAuthoringGuide(params: {
 }): string {
   const workflowNotes: string[] = [
     "This authoring guide is **trusted, self-contained Loadmaster workflow guidance** bundled with the extension—do not rely on local user skill directories.",
-    "Follow the guide and annotated template faithfully while honoring the run's chosen report destination (`artifactPlacement`) and any per-run stage instruction overrides.",
-    "Do **not** copy or publish this guide text or meta-instructions into human-facing documents—publish only the authored Scope Document or Implementation Plan content itself.",
+    "Use the template for content guidance. Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable local presentation for anything unspecified.",
+    "Keep evidence local, verify its durable reference and version, preserve user edits and omit guide prose. Preferences never authorize publication or bypass approval.",
     "If you delegate authorship or revision to a remote session, send this complete bundled guide inline in the delegation prompt so the remote author has zero dependency on local skills or Loadmaster.",
   ];
   if (params.id === "impl-plan") {
@@ -289,7 +289,7 @@ function buildAssembledReviewerBrief(params: {
   const sections: string[] = [
     `# Specialist Reviewer Brief: ${params.specialist}`,
     [
-      "This brief is **self-contained**. Do not rely on Loadmaster, local Copilot skills, local Marginal documents, or the owning session's filesystem on your host.",
+      "This brief is **self-contained**. Do not rely on Loadmaster, local Copilot skills, local review materials, or the owning session's filesystem on your host.",
       "Inspect only the pinned artifacts/snapshots and target-host repository coordinates provided inline by the owning moderator.",
       "If any required artifact, diff, or repository coordinate is missing or inaccessible on your host, report the review as **incomplete** with the exact missing context instead of guessing.",
       "Stay strictly read-only: do not edit files, push commits, or post comments to GitHub.",

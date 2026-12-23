@@ -226,11 +226,15 @@ export async function initializeCatalog(options: {
   readonly home?: string;
   readonly bundledWorkflowsDir: string;
   readonly workspaceDir?: string;
+  readonly knownActions?: ReadonlySet<string>;
+  readonly actionOutcomes?: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly actionIdentities?: Readonly<Record<string, import("../definition/types.js").PinnedActionIdentity>>;
+  readonly assertActionIntegrity?: (name: string) => void;
 }): Promise<WorkflowCatalog> {
   const home = options.home ?? getDefaultCopilotHome();
   return withInitializationLock(home, () => {
     migrateUnderLock(home);
-    const catalog = new WorkflowCatalog({ globalDir: getGlobalCatalogDir(home), workspaceDir: options.workspaceDir });
+    const catalog = new WorkflowCatalog({ ...options, globalDir: getGlobalCatalogDir(home) });
     catalog.seedBundledWorkflows(options.bundledWorkflowsDir);
     return catalog;
   });

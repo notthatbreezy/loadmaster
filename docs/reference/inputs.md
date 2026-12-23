@@ -60,6 +60,7 @@ Failures are isolated per PR. Unknown readiness never reports ready.
 
 [YAML](../../workflows/dev-feature-lifecycle.yaml).
 **Agent Implementation Lifecycle** uses the catalog name `dev-feature-lifecycle`.
+These fields describe version 3.0.0 of the built-in workflow.
 
 | Field | Meaning / default |
 |---|---|

@@ -5,7 +5,7 @@ Use the canvas for visual review and human-only gate confirmation.
 
 | Tool | Input and result |
 |---|---|
-| `loadmaster_guide` | Returns the v1 authoring guide, actions, and schema rules. |
+| `loadmaster_guide` | Returns the v1 authoring guide, schema rules, registered actions, and [plugin diagnostics](custom-actions.md). |
 | `loadmaster_validate` | `yaml`; returns diagnostics and capability audit without saving or launching. |
 | `loadmaster_propose` | `yaml`, optional `prefillInputs`; stages a validated proposal for human review. |
 | `loadmaster_run` | `workflowName`, `inputs`; starts a saved catalog workflow and returns a run ID. |

@@ -35,7 +35,7 @@ def on_page_markdown(markdown, page, config, files):
         resolved = posixpath.normpath(posixpath.join("docs", parent, path))
         if resolved == "README.md":
             path = posixpath.relpath("install.md", parent or ".")
-        elif resolved.startswith(("src/", "workflows/", "playbooks/")):
+        elif resolved.startswith(("src/", "workflows/", "playbooks/", "examples/")):
             path = f"{config.repo_url}/blob/main/{resolved}"
         else:
             return match.group(0)

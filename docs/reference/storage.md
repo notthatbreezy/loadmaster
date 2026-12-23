@@ -12,6 +12,7 @@ outside it and survives marketplace updates and uninstall.
 | Editable global YAML catalog | `$COPILOT_HOME/loadmaster/workflows/` |
 | Archived stock revisions | `$COPILOT_HOME/loadmaster/workflows/revisions/<name>/` |
 | Seed manifest | `$COPILOT_HOME/loadmaster/` |
+| Optional action plugins, approvals, and saved state | `$COPILOT_HOME/loadmaster/actions/` |
 | Fallback session traces and portfolios | `$COPILOT_HOME/loadmaster/artifacts/sessions/` |
 | Session workspace traces | `<session workspace>/files/loadmaster/runs/` |
 | Shipped seeds/playbooks | Plugin `workflow-seeds/` and `playbooks/` |
@@ -20,6 +21,11 @@ Customized YAML is not overwritten by stock updates. Unmodified stock updates
 archive the previous revision. Remembered removed seeds remain removed.
 To deliberately restore a seed, restore its YAML from the shipped
 `workflow-seeds/` directory. Preserve the seed manifest with data backups.
+
+If your edited workflow lacks a new input, compare its `metadata.version`
+and YAML with the shipped copy. Keep your edits and ask Copilot to propose
+the changes you want with an updated version. Review the differences before
+choosing **Approve & Save**.
 
 Before uninstalling, complete or stop active runs in their owning sessions.
 Update with `copilot plugin update loadmaster@loadmaster`, then restart Copilot

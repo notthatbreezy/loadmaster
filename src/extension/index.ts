@@ -11,6 +11,7 @@ import type {
 import { loadHostSdk } from "./host-sdk.js";
 import { initializeCatalog } from "../storage/migrate-legacy.js";
 import { fetchPullRequestHead, GhCliApiClient } from "../actions/github-pr.js";
+import { ActionPlugins } from "../actions/plugins.js";
 import {
   buildCapabilityAudit,
   parseStateMachineYaml,
@@ -80,6 +81,7 @@ interface ExtensionRuntime {
   readonly catalog: WorkflowCatalog;
   readonly traceStore: TraceStore;
   readonly playbooks: ReviewPlaybookStore;
+  readonly plugins: ActionPlugins;
 }
 
 const activeDrafts = new Map<string, ProposedDraft>();
@@ -317,6 +319,7 @@ const loadmasterRunWorkflow = defineWorkflow<Record<string, SdkJsonValue>, SdkJs
         traceStore: rt.traceStore,
         githubClient,
         playbooks: rt.playbooks,
+        actions: rt.plugins.actions,
         wakeOwningSession: async (prompt: string, options) => {
           const deliveryMode = options?.deliveryMode ?? "immediate";
           const msgId = await rt.session.send({ prompt, mode: deliveryMode });
@@ -338,6 +341,7 @@ async function startPinnedBundleRun(
   stageInstructionOverrides?: Record<string, string>,
 ): Promise<{ runId: string; status: string; bundleDigest: string }> {
   const rt = requireRuntime();
+  rt.plugins.assertBundle(bundle);
   const validated = validateAgainstSchema(
     bundle.root.inputs.schema,
     inputs,
@@ -1203,12 +1207,18 @@ const tools: ExtensionTools = [
   {
     name: "loadmaster_guide",
     description:
-      "Returns the Loadmaster v1 YAML state-machine authoring guide, built-in actions, and schema rules.",
+      "Returns the Loadmaster v1 authoring guide, built-in and trusted executable actions, schemas, pinned identities and plugin diagnostics.",
     parameters: { type: "object", properties: {} },
     handler() {
       const rt = requireRuntime();
       return {
         guide: LOADMASTER_AUTHORING_GUIDE,
+        executableActions: [...rt.plugins.identities].map(([name, identity]) => {
+          const action = rt.plugins.actions.get(name);
+          return { name, ...identity, description: action?.description,
+            inputSchema: action?.inputSchema, outputSchema: action?.outputSchema, outcomes: action?.outcomes };
+        }),
+        pluginDiagnostics: rt.plugins.diagnostics,
         catalogWorkflows: rt.catalog.list().entries.map((w) => ({
           name: w.name,
           version: w.version,
@@ -1235,17 +1245,19 @@ const tools: ExtensionTools = [
       if (typeof args.yaml !== "string") {
         return { ok: false, diagnostics: [{ path: "/yaml", message: "yaml must be a string." }] };
       }
-      const parsed = parseStateMachineYaml(args.yaml);
+      const parsed = parseStateMachineYaml(args.yaml, rt.plugins.parseOptions());
       if (!parsed.ok) {
         return { ok: false, diagnostics: parsed.diagnostics };
       }
+      const resolved = rt.catalog.resolveBundleFromYaml(args.yaml);
+      if (!resolved.ok) return { ok: false, diagnostics: [{ path: "/imports", message: resolved.error }] };
       const existing = rt.catalog.get(parsed.value.metadata.name);
       return {
         ok: true,
         name: parsed.value.metadata.name,
         version: parsed.value.metadata.version,
         existingDigest: existing?.digest ?? null,
-        audit: buildCapabilityAudit(parsed.value),
+        audit: buildCapabilityAudit(parsed.value, resolved.bundle.submachines, resolved.bundle.actionIdentities),
         diagnostics: parsed.diagnostics,
       };
     },
@@ -1253,7 +1265,7 @@ const tools: ExtensionTools = [
   {
     name: "loadmaster_propose",
     description:
-      "Validates and stages a YAML workflow draft in the Loadmaster canvas for visual human review (Approve & Save / Approve & Launch).",
+      "Validates and stages a YAML workflow draft in the Loadmaster canvas for human review (Approve & Save, or Approve & Start… followed by Approve & Start).",
     parameters: {
       type: "object",
       required: ["yaml"],
@@ -1278,7 +1290,7 @@ const tools: ExtensionTools = [
         bundleDigest: draft.bundleDigest,
         audit: draft.audit,
         diff: draft.diff,
-        nextStep: "Open the 'loadmaster' canvas so the user can review and click Approve & Save or Approve & Launch.",
+        nextStep: "Open the 'loadmaster' canvas for review. Choose Approve & Save to save only, or Approve & Start… to review inputs and confirm with Approve & Start.",
       };
     },
   },
@@ -1820,7 +1832,11 @@ async function main(): Promise<void> {
   });
 
   const { bundledWorkflowsDir, bundledPlaybooksDir } = resolveAssetDirs(__dirname);
+  const plugins = new ActionPlugins();
   const catalog = await initializeCatalog({
+    ...plugins.parseOptions(),
+    actionIdentities: Object.fromEntries(plugins.identities),
+    assertActionIntegrity: (name) => plugins.actions.get(name)?.assertIntegrity?.(),
     bundledWorkflowsDir,
     workspaceDir: session.workspacePath
       ? path.join(session.workspacePath, ".loadmaster", "workflows")
@@ -1840,7 +1856,8 @@ async function main(): Promise<void> {
     });
   });
 
-  runtimeState = { session, catalog, traceStore, playbooks };
+  runtimeState = { session, catalog, traceStore, playbooks, plugins };
+  for (const diagnostic of plugins.diagnostics) await session.log(`Loadmaster executable action unavailable: ${diagnostic}`);
 
   await session.log(
     `Loadmaster ready (session=${session.sessionId}, catalog=${catalog.list().entries.length} workflows)`,
