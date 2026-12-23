@@ -1,0 +1,16 @@
+{
+  "name": "loadmaster",
+  "owner": { "name": "Chris Brown" },
+  "metadata": {
+    "description": "Reusable YAML workflows and a visual execution canvas for GitHub Copilot.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "loadmaster",
+      "description": "Reusable YAML workflows and a visual execution canvas for GitHub Copilot.",
+      "version": "0.1.0",
+      "source": "."
+    }
+  ]
+}

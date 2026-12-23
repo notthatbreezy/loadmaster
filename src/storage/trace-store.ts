@@ -265,7 +265,7 @@ export function resolveSessionTraceDir(sessionId: string, workspacePath?: string
   if (workspacePath && workspacePath.trim().length > 0) {
     return join(workspacePath, "files", "loadmaster", "runs");
   }
-  return join(getDefaultCopilotHome(), "extensions", "loadmaster", "artifacts", "sessions", safeSession, "runs");
+  return join(getDefaultCopilotHome(), "loadmaster", "artifacts", "sessions", safeSession, "runs");
 }
 
 const VALID_DOMAIN_STATUSES = new Set<string>([

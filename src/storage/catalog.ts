@@ -19,6 +19,9 @@ const SAFE_WORKFLOW_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
  * without ever overwriting user-customized YAML.
  */
 export const KNOWN_LEGACY_BUNDLED_DIGESTS: ReadonlySet<string> = new Set([
+  "7a02575f0d50cf30148549b0e6ec7dce8bf292bd7201dfd88bd5f961fb09e947", // pr-review-watch before marketplace packaging
+  "79fa8bf8cdc0db7a7c583574f408031773526d52206dcddffb6027789f0952df", // pr-reviewer-watch before marketplace packaging
+  "5e6f5b2903bf967ce907fadcaec8d888ab39d2e05304691f747056b659ae29f0", // pr-portfolio-watch before marketplace packaging
   "3cee6862ace080fd28d82c5c939200f049cc5207faf9ee8a1a6c3f5efd1568a8", // pr-review-watch v1.0.0
   "863115daee4fa4048db9e6533b071066d5b05d12d97af71df4d5ab1a866624de", // pr-review-watch v1.0.0
   "65851c02652745fe41148fea17eb1886e9827e7f1735e40c48c15adf19359b51", // pr-review-watch v1.0.0
@@ -108,7 +111,7 @@ export function getDefaultCopilotHome(): string {
 }
 
 export function getGlobalCatalogDir(copilotHome = getDefaultCopilotHome()): string {
-  return join(copilotHome, "extensions", "loadmaster", "workflows");
+  return join(copilotHome, "loadmaster", "workflows");
 }
 
 const ATOMIC_RENAME_RETRY_DELAYS_MS = [5, 10, 20, 40, 80, 120, 180, 250] as const;
@@ -197,13 +200,17 @@ export class WorkflowCatalog {
     if (existsSync(digestManifestPath)) {
       try {
         const parsedManifest: unknown = JSON.parse(readFileSync(digestManifestPath, "utf8"));
-        if (parsedManifest && typeof parsedManifest === "object" && !Array.isArray(parsedManifest)) {
-          for (const [k, v] of Object.entries(parsedManifest as Record<string, unknown>)) {
-            if (typeof v === "string") bundledDigests[k] = v;
-          }
+        if (!parsedManifest || typeof parsedManifest !== "object" || Array.isArray(parsedManifest)) {
+          throw new Error("Expected a filename-to-SHA-256 object.");
         }
-      } catch {
-        bundledDigests = {};
+        for (const [k, v] of Object.entries(parsedManifest)) {
+          if (!/^[a-z0-9][a-z0-9_-]*\.ya?ml$/.test(k) || typeof v !== "string" || !/^[a-f0-9]{64}$/.test(v)) {
+            throw new Error(`Invalid seed manifest entry: ${k}.`);
+          }
+          bundledDigests[k] = v;
+        }
+      } catch (error) {
+        throw new Error(`Cannot read bundled seed manifest ${digestManifestPath}: ${String(error)}`);
       }
     }
 
@@ -218,6 +225,8 @@ export class WorkflowCatalog {
       const bundledDigest = sha256Lf(bundledNorm);
 
       if (!existsSync(target)) {
+        // A remembered seed removed by the user stays removed on upgrade.
+        if (Object.hasOwn(bundledDigests, file)) continue;
         this.saveDefinition(content);
         bundledDigests[file] = bundledDigest;
         manifestDirty = true;
@@ -247,6 +256,9 @@ export class WorkflowCatalog {
           existingContent,
         );
         this.saveDefinition(content);
+        bundledDigests[file] = bundledDigest;
+        manifestDirty = true;
+      } else if (bundledDigests[file] !== bundledDigest) {
         bundledDigests[file] = bundledDigest;
         manifestDirty = true;
       }

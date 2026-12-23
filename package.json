@@ -8,9 +8,12 @@
     "build": "npm run build:canvas && npm run build:extension",
     "build:canvas": "vite build",
     "build:extension": "node scripts/build-extension.mjs",
+    "package:stage": "npm run build && node scripts/stage-release.mjs",
+    "package:check": "npm run build && node scripts/stage-release.mjs --check",
+    "test:packaged": "node scripts/verify-packaged-runtime.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
-    "install:user": "node scripts/install-user-extension.mjs"
+    "install:user": "npm run build && node scripts/install-user-extension.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.10.0",

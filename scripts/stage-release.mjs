@@ -1,0 +1,59 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const releaseDir = path.join(root, "extensions", "loadmaster");
+
+export function releaseFiles() {
+  const files = new Map();
+  function addTree(source, prefix) {
+    for (const entry of fs.readdirSync(source, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(source, entry.name);
+      const relative = path.join(prefix, entry.name);
+      if (entry.isSymbolicLink()) throw new Error(`Release input is a symbolic link: ${relative}`);
+      if (entry.isDirectory()) addTree(full, relative);
+      else if (entry.isFile()) files.set(relative, fs.readFileSync(full));
+    }
+  }
+  files.set("extension.mjs", fs.readFileSync(path.join(root, "dist", "extension.mjs")));
+  addTree(path.join(root, "dist", "canvas"), "canvas");
+  for (const name of fs.readdirSync(path.join(root, "workflows")).sort()) {
+    if (/\.ya?ml$/.test(name)) files.set(path.join("workflow-seeds", name), fs.readFileSync(path.join(root, "workflows", name)));
+  }
+  addTree(path.join(root, "playbooks"), "playbooks");
+  files.set("THIRD_PARTY_NOTICES.md", fs.readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md")));
+  return files;
+}
+
+export function stageRelease(target = releaseDir, check = false) {
+  const expected = releaseFiles();
+  if (check) {
+    const actual = new Map();
+    function scan(dir, prefix = "") {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const relative = path.join(prefix, entry.name);
+        if (entry.isDirectory()) scan(path.join(dir, entry.name), relative);
+        else if (entry.isFile()) actual.set(relative, fs.readFileSync(path.join(dir, entry.name)));
+        else throw new Error(`Unexpected packaged entry: ${relative}`);
+      }
+    }
+    scan(target);
+    if (actual.size !== expected.size || [...expected].some(([name, bytes]) => !actual.get(name)?.equals(bytes))) {
+      throw new Error("Packaged runtime is stale. Run npm run package:stage and commit extensions/loadmaster.");
+    }
+    return;
+  }
+  // Only this generated release tree is replaceable; installers preserve user-owned files.
+  fs.rmSync(target, { recursive: true, force: true });
+  for (const [name, bytes] of expected) {
+    const destination = path.join(target, name);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, bytes);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  stageRelease(releaseDir, process.argv.includes("--check"));
+  console.log(process.argv.includes("--check") ? "Packaged runtime matches source." : "Staged extensions/loadmaster.");
+}

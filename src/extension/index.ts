@@ -2,15 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import {
-  createCanvas,
-  defineWorkflow,
-  joinSession,
-  type JoinedSession,
-  type JoinSessionOptions,
-  type JsonValue as SdkJsonValue,
-  type WorkflowContext,
+import type {
+  JoinedSession,
+  JoinSessionOptions,
+  JsonValue as SdkJsonValue,
+  WorkflowContext,
 } from "@microsoft/copilot-sdk/extension";
+import { loadHostSdk } from "./host-sdk.js";
+import { migrateLegacyData } from "../storage/migrate-legacy.js";
 import { fetchPullRequestHead, GhCliApiClient } from "../actions/github-pr.js";
 import {
   buildCapabilityAudit,
@@ -74,6 +73,7 @@ import {
 } from "./server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const { createCanvas, defineWorkflow, joinSession } = await loadHostSdk();
 
 interface ExtensionRuntime {
   readonly session: JoinedSession;
@@ -1819,6 +1819,7 @@ async function main(): Promise<void> {
     tools: { definitions: tools },
   });
 
+  migrateLegacyData();
   const catalog = new WorkflowCatalog({
     workspaceDir: session.workspacePath
       ? path.join(session.workspacePath, ".loadmaster", "workflows")
@@ -1847,7 +1848,7 @@ async function main(): Promise<void> {
   );
 }
 
-main().catch((err) => {
+await main().catch((err) => {
   process.stderr.write(`Loadmaster extension fatal error: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
   process.exitCode = 1;
 });

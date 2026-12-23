@@ -17,7 +17,7 @@ function renderBuiltinActionsSection(): string {
 
 export const LOADMASTER_AUTHORING_GUIDE = `# Loadmaster YAML State Machine Authoring Guide (v1)
 
-Loadmaster workflows are declarative, reusable YAML state machines executed durably on Copilot Dynamic Workflows (\`loadmaster-run\`). They are repo-independent and work in any Copilot session (chat or project, \`github.com\` or configured enterprise hosts via \`LOADMASTER_ALLOWED_GH_HOSTS\`).
+Loadmaster workflows are declarative, reusable YAML state machines executed durably on Copilot Dynamic Workflows (\`loadmaster-run\`). They are repo-independent and work in any Copilot session (chat or project). PR workflows support \`github.com\` and valid \`<tenant>.ghe.com\` hosts with no configuration. Optional \`LOADMASTER_ALLOWED_GH_HOSTS\` replaces this policy with exact hostnames for custom or restricted environments.
 
 ## Required Top-Level Shape
 

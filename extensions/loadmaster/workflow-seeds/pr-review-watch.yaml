@@ -1,0 +1,121 @@
+apiVersion: loadmaster/v1
+kind: StateMachine
+metadata:
+  name: pr-review-watch
+  title: PR Review Watch
+  version: "1.3.0"
+  description: Poll a GitHub or GHE PR with zero LLM turns; steer the owning Copilot session with templated delta context whenever commits, comments, or review threads change.
+
+imports:
+  wake_session: session-wake@1
+
+inputs:
+  schema:
+    type: object
+    additionalProperties: false
+    required: [prUrl]
+    properties:
+      prUrl:
+        type: string
+        title: Pull Request URL
+        format: uri
+        description: Full HTTPS pull request URL on github.com or a valid <tenant>.ghe.com host (custom exact-host overrides are optional)
+      lastReviewedHeadSha:
+        type: string
+        title: Last Reviewed Commit
+        default: ""
+        description: Commit SHA last reviewed (auto-filled from the PR's current HEAD; leave blank to capture baseline on first poll)
+      lastDiscussionFingerprint:
+        type: string
+        title: Last Discussion Fingerprint
+        default: "baseline"
+        x-hidden: true
+        description: Internal discussion cursor preserved across in-place schedule edits
+      pollMinutes:
+        type: number
+        title: Poll Interval (minutes)
+        minimum: 0.25
+        default: 30
+        description: Minutes to wait between unchanged PR checks
+
+initial: poll_pr
+initialInput:
+  headSha: "${inputs.lastReviewedHeadSha}"
+  discussionFingerprint: "${inputs.lastDiscussionFingerprint}"
+
+states:
+  poll_pr:
+    type: action
+    description: Check PR state, head SHA, and discussion fingerprint
+    action: github.pull_request.poll
+    maxVisits: 800
+    with:
+      prUrl: { $bind: "/inputs/prUrl" }
+      cursorHeadSha: { $bind: "/input/headSha" }
+      cursorFingerprint: { $bind: "/input/discussionFingerprint" }
+    transitions:
+      unchanged: wait_poll
+      updated: wake_reviewer
+      closed: notify_closed
+      exhausted: budget_exhausted
+      failure: failed
+
+  wait_poll:
+    type: wait
+    description: Sleep between PR poll checks
+    minutes: { $bind: "/inputs/pollMinutes" }
+    transitions:
+      elapsed: poll_pr
+      schedule_stopped: done
+      failure: failed
+
+  wake_reviewer:
+    type: submachine
+    description: Notify owning Copilot session of PR updates
+    machine: wake_session
+    with:
+      prUrl: { $bind: "/input/prUrl" }
+      previousHeadSha: { $bind: "/input/previousHeadSha" }
+      newHeadSha: { $bind: "/input/headSha" }
+      newDiscussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      changedSummary: { $bind: "/input/deltaSummary" }
+      promptTemplate: |
+        [Loadmaster PR Watch] Update detected on {{prUrl}} ({{previousHeadSha}} -> {{newHeadSha}}).
+        Changed activity: {{changedSummary}}
+        Re-verify open review findings in this session; call loadmaster_control(action: "stop_schedule") if no further watching is needed.
+    transitions:
+      done: wait_poll
+      failure: failed
+
+  notify_closed:
+    type: submachine
+    description: Notify owning session that the PR merged or closed
+    machine: wake_session
+    with:
+      prUrl: { $bind: "/input/prUrl" }
+      previousHeadSha: { $bind: "/input/previousHeadSha" }
+      newHeadSha: { $bind: "/input/headSha" }
+      newDiscussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      changedSummary: { $bind: "/input/closeReason" }
+      promptTemplate: "[Loadmaster PR Watch] PR {{prUrl}} is now {{changedSummary}} at {{newHeadSha}}. Watch completed and schedule disarmed."
+    transitions:
+      done: done
+      failure: failed
+
+  done:
+    type: terminal
+    status: succeeded
+    summary: PR watch completed and schedule disarmed.
+    output: { $bind: "/input" }
+
+  budget_exhausted:
+    type: terminal
+    status: blocked
+    summary: Poll visit budget reached; re-arm from last cursor to continue watching.
+    output: { $bind: "/input" }
+
+  failed:
+    type: terminal
+    status: failed
+    summary: PR watch terminated due to an action or runtime error.
+    output: { $bind: "/input" }

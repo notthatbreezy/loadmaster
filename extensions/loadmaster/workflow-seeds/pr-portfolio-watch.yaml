@@ -1,0 +1,239 @@
+apiVersion: loadmaster/v1
+kind: StateMachine
+metadata:
+  name: pr-portfolio-watch
+  version: "1.0.0"
+  title: Multi-PR Portfolio Watch
+  description: >
+    Watch a mutable portfolio of GitHub and GitHub Enterprise pull requests
+    inside one long-lived Copilot Dynamic Workflows SDK run. Polls each PR on
+    its own interval with zero LLM turns on quiet polls, isolates per-PR
+    failures, retires merged/closed PRs individually, supports live
+    add/remove/reassign/interval edits via loadmaster_portfolio without
+    restarting the run, and wakes the launching coordinator only on changes
+    with trusted per-PR owner routing metadata.
+  tags:
+    - github
+    - ghe
+    - pull-request
+    - portfolio
+    - scheduled
+
+inputs:
+  schema:
+    type: object
+    required:
+      - targets
+    additionalProperties: false
+    properties:
+      portfolioName:
+        type: string
+        minLength: 1
+        maxLength: 80
+        description: Optional human-readable label for this portfolio watch (e.g. "Q3 Platform Rollout").
+      targets:
+        type: array
+        minItems: 1
+        maxItems: 100
+        description: >
+          Initial list of pull requests to watch. Canonical PR URLs must be
+          unique (duplicates are rejected). Each target must name a trusted
+          ownerSessionId for coordinator routing.
+        items:
+          type: object
+          required:
+            - prUrl
+            - ownerSessionId
+          additionalProperties: false
+          properties:
+            prUrl:
+              type: string
+              minLength: 10
+              pattern: "^https://[a-zA-Z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[0-9]+(?:/.*)?$"
+              description: Full HTTPS pull request URL (github.com or a valid <tenant>.ghe.com host; custom exact-host overrides are optional).
+            ownerSessionId:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Trusted Copilot session ID of the designated owner for this PR.
+            routingKey:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Optional operator-defined routing key/label for this PR owner.
+            pollMinutes:
+              type: number
+              minimum: 0.25
+              maximum: 1440
+              description: Optional per-target poll interval in minutes (overrides defaultPollMinutes).
+            cursor:
+              type: object
+              additionalProperties: false
+              description: Optional seed cursor for safe cutover from an existing watcher without missing or re-firing prior activity.
+              properties:
+                headSha:
+                  type: string
+                  pattern: "^(?:[0-9a-fA-F]{7,64}|baseline|)$"
+                  description: Last known head commit SHA (or omit/empty to baseline on first poll).
+                discussionFingerprint:
+                  type: string
+                  description: Last known Loadmaster discussion fingerprint (or omit/empty to baseline on first poll).
+      defaultPollMinutes:
+        type: number
+        minimum: 0.25
+        maximum: 1440
+        default: 5
+        description: Default poll interval in minutes for targets without an explicit pollMinutes.
+      maxConcurrentPolls:
+        type: integer
+        minimum: 1
+        maximum: 5
+        default: 3
+        description: Maximum concurrent read-only GitHub API polls per tick (bounded to protect rate limits).
+      stopWhenEmpty:
+        type: boolean
+        default: true
+        description: >
+          When true (default), the run completes cleanly once every watched PR
+          has been retired (merged/closed) or removed. Set false to keep waiting
+          for new targets added via loadmaster_portfolio.
+      signals:
+        type: object
+        additionalProperties: false
+        default:
+          ci: false
+          conflicts: false
+          readiness: false
+        description: Optional deduplicated signal transitions in addition to head SHA, discussion/thread changes, and merge/close retirement.
+        properties:
+          ci:
+            type: boolean
+            default: false
+            description: Emit deduplicated ci_changed events when commit check-runs/statuses change.
+          conflicts:
+            type: boolean
+            default: false
+            description: Emit deduplicated conflict_changed events when mergeable conflict state transitions.
+          readiness:
+            type: boolean
+            default: false
+            description: >
+              Emit deduplicated readiness_changed events when merge readiness transitions.
+              Unknown GitHub data never claims ready.
+      wakeDeliveryMode:
+        type: string
+        enum:
+          - immediate
+          - enqueue
+        default: immediate
+        description: Delivery mode for waking the launching coordinator session (immediate steers active turn; enqueue waits).
+
+initial: poll_portfolio
+
+states:
+  poll_portfolio:
+    type: action
+    title: Poll Due PR Targets
+    description: >
+      Poll all active due PR targets with bounded concurrency, isolate per-PR
+      errors, persist updated cursors safely against concurrent live edits, and
+      assemble a trusted coordinator routing payload when changes occur.
+    action: github.pull_request.portfolio_poll
+    with:
+      portfolioName:
+        $bind: /inputs/portfolioName
+      targets:
+        $bind: /inputs/targets
+      defaultPollMinutes:
+        $bind: /inputs/defaultPollMinutes
+      maxConcurrentPolls:
+        $bind: /inputs/maxConcurrentPolls
+      stopWhenEmpty:
+        $bind: /inputs/stopWhenEmpty
+      signals:
+        $bind: /inputs/signals
+    transitions:
+      unchanged: wait_next
+      events: wake_coordinator
+      all_retired: done
+      failure: stop_on_error
+
+  wake_coordinator:
+    type: action
+    title: Wake Launching Coordinator
+    description: >
+      Deliver deduplicated portfolio change events with canonical PR URLs,
+      stable eventIds, and trusted registered ownerSessionIds to the launching
+      coordinator session.
+    action: session.wake
+    with:
+      promptTemplate:
+        $bind: /input/wakePrompt
+      deliveryMode:
+        $bind: /inputs/wakeDeliveryMode
+      cursor:
+        revision:
+          $bind: /input/revision
+        activeCount:
+          $bind: /input/activeCount
+        changedCount:
+          $bind: /input/changedCount
+    transitions:
+      woken: check_remaining
+      failure: wait_next
+
+  check_remaining:
+    type: decision
+    title: Check Active Portfolio Membership
+    description: >
+      After waking the coordinator with the latest events (including any
+      merged/closed retirements), either complete cleanly when no active targets
+      remain or sleep until the earliest next due target.
+    cases:
+      - when:
+          - path: /states/poll_portfolio/output/hasActiveTargets
+            op: eq
+            value: false
+          - path: /inputs/stopWhenEmpty
+            op: eq
+            value: true
+        outcome: all_retired
+    defaultOutcome: continue_watching
+    transitions:
+      all_retired: done
+      continue_watching: wait_next
+
+  wait_next:
+    type: wait
+    title: Wait Until Next Due PR
+    description: >
+      Sleep cooperatively until the earliest active target is due. Wakes early
+      within ~1s if a new target is added or an interval is shortened via
+      loadmaster_portfolio, and exits cleanly if schedule.stop is invoked.
+    seconds:
+      $bind: /states/poll_portfolio/output/nextWaitSeconds
+    transitions:
+      elapsed: poll_portfolio
+      schedule_stopped: done
+      failure: stop_on_error
+
+  stop_on_error:
+    type: action
+    title: Disarm Schedule on Unrecoverable Error
+    action: schedule.stop
+    with:
+      reason: "Stopped due to unrecoverable portfolio poll error."
+      error:
+        $bind: /input/error
+    transitions:
+      stopped: failed
+
+  done:
+    type: terminal
+    title: Portfolio Watch Complete
+    status: succeeded
+
+  failed:
+    type: terminal
+    title: Portfolio Watch Failed
+    status: failed

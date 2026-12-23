@@ -11,7 +11,8 @@ export interface PullRequestTarget {
   readonly canonicalUrl: string;
 }
 
-const HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
+const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+const ENTERPRISE_CLOUD_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ghe\.com$/i;
 const SLUG_RE = /^[A-Za-z0-9._-]+$/;
 const HEAD_SHA_RE = /^[0-9a-f]{7,64}$/i;
 
@@ -20,17 +21,18 @@ export const DEFAULT_ALLOWED_GH_HOSTS: readonly string[] = ["github.com"];
 export function resolveAllowedGitHubHosts(explicit?: readonly string[]): readonly string[] {
   const rawList =
     explicit ??
-    (process.env.LOADMASTER_ALLOWED_GH_HOSTS
+    (process.env.LOADMASTER_ALLOWED_GH_HOSTS !== undefined
       ? process.env.LOADMASTER_ALLOWED_GH_HOSTS.split(",").map((h) => h.trim()).filter(Boolean)
       : DEFAULT_ALLOWED_GH_HOSTS);
   const normalized: string[] = [];
   for (const h of rawList) {
     const lower = h.toLowerCase();
-    if (HOST_RE.test(lower) && !normalized.includes(lower)) {
+    if (!HOST_RE.test(lower)) throw new Error(`Invalid hostname in LOADMASTER_ALLOWED_GH_HOSTS: "${h}".`);
+    if (!normalized.includes(lower)) {
       normalized.push(lower);
     }
   }
-  return normalized.length > 0 ? normalized : DEFAULT_ALLOWED_GH_HOSTS;
+  return normalized;
 }
 
 /**
@@ -51,15 +53,24 @@ export function parsePullRequestUrl(
   if (url.protocol !== "https:") {
     return { ok: false, error: `PR URL must use https://, got "${url.protocol}".` };
   }
+  if (url.username || url.password || url.port) {
+    return { ok: false, error: "PR URL must not contain credentials or a nonstandard port." };
+  }
   const hostname = url.hostname.toLowerCase();
   if (!HOST_RE.test(hostname)) {
     return { ok: false, error: `Invalid GitHub hostname "${url.hostname}".` };
   }
-  const allowed = resolveAllowedGitHubHosts(allowedHosts);
-  if (!allowed.includes(hostname)) {
+  let allowed: readonly string[];
+  try {
+    allowed = resolveAllowedGitHubHosts(allowedHosts);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  const usesDefaults = allowedHosts === undefined && process.env.LOADMASTER_ALLOWED_GH_HOSTS === undefined;
+  if (!allowed.includes(hostname) && !(usesDefaults && ENTERPRISE_CLOUD_HOST_RE.test(hostname))) {
     return {
       ok: false,
-      error: `GitHub hostname "${hostname}" is not in allowed hosts [${allowed.join(", ")}]. Set LOADMASTER_ALLOWED_GH_HOSTS to permit additional enterprise hosts.`,
+      error: `GitHub hostname "${hostname}" is not in allowed hosts [${allowed.join(", ")}${usesDefaults ? ", <tenant>.ghe.com" : ""}]. Custom exact-host policy can be set with LOADMASTER_ALLOWED_GH_HOSTS.`,
     };
   }
 
@@ -74,7 +85,7 @@ export function parsePullRequestUrl(
   const owner = parts[0]!;
   const repo = parts[1]!;
   const prNum = Number(parts[3]);
-  if (!SLUG_RE.test(owner) || !SLUG_RE.test(repo) || !Number.isInteger(prNum) || prNum < 1) {
+  if (!SLUG_RE.test(owner) || !SLUG_RE.test(repo) || !/^\d+$/.test(parts[3]!) || !Number.isSafeInteger(prNum) || prNum < 1) {
     return { ok: false, error: `Invalid owner, repo, or PR number in "${rawUrl}".` };
   }
 

@@ -1,0 +1,10 @@
+{
+  "name": "loadmaster",
+  "description": "Reusable YAML state-machine workflows, human review gates, and a visual execution canvas for GitHub Copilot.",
+  "version": "0.1.0",
+  "author": { "name": "Chris Brown" },
+  "homepage": "https://github.com/notthatbreezy/loadmaster",
+  "repository": "https://github.com/notthatbreezy/loadmaster",
+  "keywords": ["canvas", "workflows", "state-machine"],
+  "extensions": "extensions"
+}

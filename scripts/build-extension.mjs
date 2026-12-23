@@ -7,7 +7,7 @@ await build({
   format: "esm",
   target: "node22",
   outfile: "dist/extension.mjs",
-  external: ["@microsoft/copilot-sdk", "@microsoft/copilot-sdk/extension"],
+  external: ["@microsoft/copilot-sdk", "@microsoft/copilot-sdk/extension", "@github/copilot-sdk", "@github/copilot-sdk/extension"],
   banner: {
     js: 'import { createRequire as __loadmasterCreateRequire } from "node:module"; const require = __loadmasterCreateRequire(import.meta.url);',
   },

@@ -1,8 +1,21 @@
 # Loadmaster
 
-**Loadmaster** is a user-installed, repository-independent GitHub Copilot canvas extension and reusable YAML state-machine workflow engine backed by `@microsoft/copilot-sdk/extension` Dynamic Workflows (`defineWorkflow`) and React Flow (`@xyflow/react`).
+**Loadmaster** is a repository-independent GitHub Copilot marketplace plugin with a visual canvas and reusable YAML state-machine workflow engine. It uses the host-provided Copilot extension SDK's experimental Dynamic Workflows (`defineWorkflow`) and React Flow (`@xyflow/react`).
 
-Define typed, reusable state machines in YAML once, run them in any compatible Copilot session (chat or project, `github.com` or configured GitHub Enterprise hosts, or completely repo-free), review agent-authored proposals visually before saving or launching, and replay full session run history with folded polling waterfalls.
+Define typed, reusable state machines in YAML once, run them in any compatible Copilot session (chat or project, GitHub or GitHub Enterprise Cloud, or completely repo-free), review agent-authored proposals visually before saving or launching, and replay full session run history with folded polling waterfalls.
+
+## Install
+
+In a compatible Copilot host, run:
+
+```bash
+copilot plugin marketplace add notthatbreezy/loadmaster
+copilot plugin install loadmaster@loadmaster
+```
+
+Restart Copilot or reload extensions, then ask it to open **Loadmaster Workflows** and select **Getting Started**. No npm build or environment variables are needed. The marketplace carries a ready-to-run runtime in `extensions/loadmaster/`. These public commands become usable once this repository is published; local preparation alone does not publish it.
+
+Update with `copilot plugin update loadmaster@loadmaster`, then restart/reload. Uninstall with `copilot plugin uninstall loadmaster@loadmaster`. Editable workflows and saved Loadmaster data stay outside the plugin installation and survive updates and uninstall.
 
 ## Try Getting Started
 
@@ -14,27 +27,49 @@ This sample uses your session's active Copilot model and may consume model credi
 
 ## Prerequisites
 
-- **GitHub Copilot host** with Canvas Extensions and Dynamic Workflows support (providing `@microsoft/copilot-sdk/extension` at runtime).
-- **Node.js 20+** (Node.js 22 LTS recommended; required when building from source or running tests).
-- **GitHub CLI (`gh`)** authenticated for any host you plan to watch with the PR polling workflows (`github.com` by default; see [GitHub Enterprise Host Allowlist](#github-enterprise-host-allowlist)).
+- **GitHub Copilot host** with Canvas Extensions and experimental Dynamic Workflows support. Loadmaster uses the actual host-provided `@github/copilot-sdk/extension` or `@microsoft/copilot-sdk/extension`; it checks `createCanvas`, `joinSession`, and `defineWorkflow` before registering. A missing namespace permits trying the other namespace. Missing exports or initialization failures are surfaced explicitly.
+- **Node.js 22+** for contributor builds/tests or standalone ZIP installs. Marketplace installs use the host's extension runtime.
+- **GitHub CLI (`gh`)** authenticated for any host you plan to watch with the PR polling workflows (`github.com` and valid `<tenant>.ghe.com` hosts work without configuration; see [GitHub PR Host Policy](#github-pr-host-policy)). Getting Started needs no `gh`.
+
+The installed SDK declarations used for local compatibility checks expose the Microsoft namespace and mark Dynamic Workflows experimental. The GitHub namespace is supported through the same checked export boundary; an end-to-end live session on that namespace remains unverified. Ordinary Copilot CLI versions without canvas/workflow support cannot run Loadmaster even if plugin installation succeeds.
 
 ## Installation
 
-### Option A: Prebuilt Canvas Archive
+### ZIP fallback
 
 1. Extract the release archive so the `loadmaster/` directory sits at `~/.copilot/extensions/loadmaster/` (or `$COPILOT_HOME/extensions/loadmaster/`).
    Verify that `loadmaster/extension.mjs`, `loadmaster/canvas/`, `loadmaster/workflow-seeds/`, `loadmaster/playbooks/`, and `loadmaster/THIRD_PARTY_NOTICES.md` are present.
-2. Reload extensions in your GitHub Copilot host.
+2. Disable/uninstall any marketplace copy to avoid duplicate providers, then reload extensions in your GitHub Copilot host. Follow the migration procedure below before replacing an existing user install.
 
-### Option B: Build and Install from Source
+### Contributors: build from source
 
 ```bash
 npm ci
 npm run build
-npm run install:user
+npm run typecheck
+npm test -- --maxWorkers=2
+npm run package:stage
+npm run package:check
 ```
 
-This builds `dist/canvas/` and `dist/extension.mjs` and installs Loadmaster into `~/.copilot/extensions/loadmaster/` (or `$COPILOT_HOME/extensions/loadmaster/`), placing bundled starter workflows in `workflow-seeds/` and bundled playbooks in `playbooks/`. Customized workflows under `workflows/` are preserved, while edits to bundled `playbooks/` files at the same paths are replaced on update — back those up first before updating. Reload extensions in your GitHub Copilot host after installing.
+Use your configured approved npm feed; no SDK npm dependency is installed. `typecheck` discovers the host's SDK declarations; contributors may supply `COPILOT_SDK_PATH` when their host is installed elsewhere. Normal builds write only ignored `dist/`. `package:stage` builds from source and replaces the generated `extensions/loadmaster/` tree with the extension, canvas, six workflow seeds, both playbook sets, and third-party notices. `package:check` rebuilds and compares every byte and filename, failing on stale or extra packaged files. Run it before committing release assets.
+
+For a contributor-only user install, `npm run install:user` rebuilds and uses the same release-file staging logic, preserving legacy mutable directories and custom files. It replaces bundled files at their shipped paths, so back up edited bundled playbooks first. Disable any marketplace copy before reloading. For isolated testing, use a temporary `COPILOT_HOME`; normal users do not need this setting.
+
+### Data and migration from a previous user install
+
+Loadmaster keeps its editable global catalog, workflow revisions, seed manifest, and fallback session traces/portfolios under `~/.copilot/loadmaster/` (or `$COPILOT_HOME/loadmaster/`). Existing session workspace traces remain at `<session workspace>/files/loadmaster/runs/`. Bundled seeds and playbooks stay inside the read-only installation. User-owned playbooks copied during migration are preserved at `loadmaster/playbooks/` for reference; the runtime's built-in playbook tool uses the shipped playbooks.
+
+Before switching an old ZIP/npm install to marketplace:
+
+1. Stop using the old provider and back up the entire `~/.copilot/extensions/loadmaster/` directory, including `workflows/`, revisions, `.bundled-digests.json`, `artifacts/sessions/` (traces and portfolios), and any customized playbooks/files. Keep existing session workspace traces where they are. Complete or stop any active runs through their owning sessions before switching providers.
+2. Disable the old extension in the host, or close Copilot and move the whole old directory to `~/.copilot/loadmaster-legacy/`, outside extension discovery. Keep this specific backup location until migration succeeds. This works even when the old install is disabled or moved before the new plugin first starts.
+3. Install the marketplace plugin and restart/reload. Before seeding, it copies legacy `workflows/`, `artifacts/`, and `playbooks/` from either supported old location into `loadmaster/`, leaving every original untouched. Identical existing files are accepted; differing new/old data stops startup with a named conflict. Preserve both copies and reconcile the destination before restarting. No legacy code is registered.
+4. Inspect your catalog and saved run data, then keep or archive the old backup outside extension discovery. Other custom files remain in that backup. Enable only one Loadmaster provider.
+
+A per-file migration journal makes interrupted copies restartable. Once complete, it prevents old files from returning after you delete or edit the new copies. Remembered bundled workflows that you remove stay removed on upgrade; customized YAML is never replaced, and unmodified stock updates archive the previous revision. Preserve the migration journal and seed manifest with your data backups. To intentionally reset a removed seed, restore its YAML from the packaged `workflow-seeds/` directory. Updating or uninstalling the marketplace plugin leaves this data untouched; removing user data is a separate manual decision.
+
+Workflows, trace prompts/results, portfolio URLs, and review artifacts can contain private information. Keep them out of Git and release archives. Installation and local catalog use send no data to a Loadmaster service. Running Getting Started uses your Copilot model; PR workflows make authenticated `gh` requests to the validated GitHub host; other workflow actions use the host's capabilities and permissions.
 
 ## Opening Loadmaster
 
@@ -50,7 +85,7 @@ Ask Copilot to open the **Loadmaster Workflows** canvas (canvas ID `loadmaster`)
 
 ## Bundled Starter Workflows
 
-On startup, Loadmaster seeds the editable global catalog (`workflows/`) from `workflow-seeds/` without overwriting customized user files, archiving unmodified stock prior versions under `workflows/revisions/<name>/` before upgrading:
+On startup, after legacy migration, Loadmaster seeds the editable global catalog (`~/.copilot/loadmaster/workflows/`) from packaged `workflow-seeds/` without overwriting customized user files, archiving unmodified stock prior versions under `workflows/revisions/<name>/` before upgrading:
 
 The repo-free `getting-started` sample (`workflows/getting-started.yaml`, **v1.0.0**) demonstrates inputs, a teaching-format decision, owning-session explanation, and a human approval/revision checkpoint. The five other starter workflows are:
 
@@ -147,16 +182,18 @@ Manage an active portfolio run in place without restarting it:
 3. Verify the first `poll_portfolio` tick via `loadmaster_portfolio({ runId, action: "inspect" })` (confirming `lastSuccessAt`, `nextDueAt`, and `ownerSessionId` for every PR).
 4. Stop the old per-PR watches via `loadmaster_control({ runId: oldRunId, action: "stop_schedule" })` (or `"cancel"`).
 
-## GitHub Enterprise Host Allowlist
+## GitHub PR Host Policy
 
-By default, Loadmaster's PR polling actions allow **`github.com` only**. To watch pull requests on a GitHub Enterprise Server or Enterprise Cloud host, set the `LOADMASTER_ALLOWED_GH_HOSTS` environment variable to a comma-separated list of exact hostnames (subdomains are not implicitly matched). Setting `LOADMASTER_ALLOWED_GH_HOSTS` **replaces** the default list rather than appending to it, so include `github.com` alongside your enterprise hostname if you need both:
+PR intake, preview, polling, portfolio routing, and run labels share one URL validator. It allows **`github.com` and valid `<tenant>.ghe.com` GitHub Enterprise Cloud hosts** without setup. For example, `https://example-tenant.ghe.com/example-org/example-repo/pull/42` works after authenticating `gh` for that host. It requires HTTPS, valid DNS labels, a normal PR path/number, and no URL credentials or unexpected ports. Bare `ghe.com`, nested subdomains, and lookalikes such as `example-tenant.ghe.com.example.test` are rejected.
+
+The host check bounds where PR input can direct outbound authenticated calls. `gh auth` supplies credentials for a host; URL validation establishes whether Loadmaster may contact it. This guard also catches pasted URLs to unrelated services. GitHub Enterprise Cloud is a built-in destination, so ordinary installs need no environment setup.
+
+For custom self-hosted or deliberately restricted environments only, optional `LOADMASTER_ALLOWED_GH_HOSTS` is a comma-separated exact-host **replacement** policy. Include every permitted hostname; subdomains are not implicitly allowed. Empty or invalid overrides do not silently restore wider defaults:
 
 ```bash
 export LOADMASTER_ALLOWED_GH_HOSTS="github.com,ghe.example.test"
 gh auth login --hostname ghe.example.test
 ```
-
-> **Migration note for existing GitHub Enterprise users:** If you previously watched pull requests on a non-`github.com` host without setting `LOADMASTER_ALLOWED_GH_HOSTS`, set it to your exact hostname (plus `github.com` if needed) before upgrading.
 
 Verify `gh` authentication for each host you watch:
 
@@ -176,20 +213,18 @@ Each read inside `github.pull_request.poll` (PR metadata, paginated issue commen
 
 ## Optional Features & User Data Handling
 
-- **Local storage**:
-  - Extension files, editable workflow catalog (`workflows/`), archived prior revisions (`workflows/revisions/`), bundled seeds (`workflow-seeds/`), and bundled playbooks (`playbooks/`) live under `~/.copilot/extensions/loadmaster/` (or `$COPILOT_HOME/extensions/loadmaster/`).
-  - Run traces and outbox state are stored per session: `<workspacePath>/files/loadmaster/runs/` when the Copilot session has a workspace path, or `~/.copilot/extensions/loadmaster/artifacts/sessions/<sessionId>/runs/` (under `$COPILOT_HOME`) for sessions without a workspace path.
-  - No telemetry is sent externally. Do **not** share or archive a live `~/.copilot/extensions/loadmaster/` directory or run-trace folders, as they contain your customized workflows, revisions, and run traces (which may include private inputs, PR metadata, or review summaries).
-- **Playbooks**: Loadmaster ships 13 fixed specialist playbooks and 2 authoring playbooks under `playbooks/`. Updating copies bundled playbooks file-by-file, replacing bundled files at the same path while leaving separate user-owned files untouched. Dropping additional files under `playbooks/` does not dynamically register new specialist IDs.
-- **Updating**: Replace `extension.mjs`, `canvas/`, `workflow-seeds/`, `playbooks/`, and `THIRD_PARTY_NOTICES.md` (or re-run `npm run build && npm run install:user`), then reload extensions. Customized files in `workflows/` are preserved.
-- **Uninstalling**: Stop any active Loadmaster runs, remove `~/.copilot/extensions/loadmaster/`, and reload extensions in your Copilot host. Project/session run traces stored under `<workspacePath>/files/loadmaster/runs/` remain on disk after removing the extension directory and must be deleted separately if you want all run history removed.
+The marketplace installation contains only shipped runtime assets. See [Data and migration](#data-and-migration-from-a-previous-user-install) for mutable storage paths, backups, and legacy cutover. Never share a live data directory or trace folder as a release archive. Loadmaster has no separate telemetry service; workflow actions can send data through Copilot and authenticated GitHub requests.
+
+Loadmaster ships 13 fixed specialist playbooks and 2 authoring playbooks. Additional user files do not dynamically register specialist IDs. Marketplace updates replace shipped assets, leaving external user data intact. Before uninstalling, complete or stop active runs through their owning sessions. ZIP users remove only the shipped extension after migration, retain `~/.copilot/loadmaster/`, and reload.
 
 ## Development Commands
 
 - `npm run typecheck` — strict TypeScript check across engine, extension, and React Flow UI.
 - `npm test` — Vitest invariant suite (schema validation, replay determinism, submachine isolation, edited-comment detection, schedule stop, cron/timezone, clean-install packaging).
-- `npm run build` — builds `dist/canvas/` (Vite) and `dist/extension.mjs` (esbuild, `@microsoft/copilot-sdk/extension` external).
-- `npm run install:user` — installs the built extension into `~/.copilot/extensions/loadmaster/`.
+- `npm run build` — builds ignored `dist/canvas/` (Vite) and `dist/extension.mjs` (esbuild, host SDK external).
+- `npm run package:stage` / `npm run package:check` — regenerate / verify checked-in marketplace assets.
+- `npm run test:packaged` — execute the packaged entrypoint with an isolated mock SDK transport, checking eager tool/canvas/workflow registration and six seeded workflows without a real session or model call.
+- `npm run install:user` — rebuild and install the contributor extension into `~/.copilot/extensions/loadmaster/`.
 
 ## Licensing & Third-Party Notices
 

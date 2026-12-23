@@ -97,6 +97,17 @@ describe("Cycle 1 review remediation invariants", () => {
         "https://ghe.example.test/example-org/example-repo/pull/42",
       );
       expect(defaultEnterpriseBlocked.ok).toBe(false);
+      expect(parsePullRequestUrl("https://example-tenant.ghe.com/org/repo/pull/42").ok).toBe(true);
+      for (const host of ["ghe.com", "a.b.ghe.com", "ghe.com.example.test", "fakeghe.com", "-tenant.ghe.com", "tenant-.ghe.com", "tenant..ghe.com"]) {
+        expect(parsePullRequestUrl(`https://${host}/org/repo/pull/42`).ok, host).toBe(false);
+      }
+      for (const url of [
+        "http://example-tenant.ghe.com/org/repo/pull/42",
+        "https://user:password@example-tenant.ghe.com/org/repo/pull/42",
+        "https://example-tenant.ghe.com:8443/org/repo/pull/42",
+      ]) expect(parsePullRequestUrl(url).ok).toBe(false);
+      expect(parsePullRequestUrl("https://example-tenant.ghe.com/org/repo/pull/42", ["github.com"]).ok).toBe(false);
+      expect(parsePullRequestUrl("https://github.com/org/repo/pull/42", []).ok).toBe(false);
 
       process.env.LOADMASTER_ALLOWED_GH_HOSTS = "ghe.example.test";
       const optedIn = parsePullRequestUrl(
@@ -110,6 +121,11 @@ describe("Cycle 1 review remediation invariants", () => {
         "https://sub.ghe.example.test/example-org/example-repo/pull/42",
       );
       expect(subdomainBlocked.ok).toBe(false);
+      expect(parsePullRequestUrl("https://example-tenant.ghe.com/org/repo/pull/42").ok).toBe(false);
+      process.env.LOADMASTER_ALLOWED_GH_HOSTS = "";
+      expect(parsePullRequestUrl("https://github.com/org/repo/pull/42").ok).toBe(false);
+      process.env.LOADMASTER_ALLOWED_GH_HOSTS = "github.com,not a host";
+      expect(parsePullRequestUrl("https://github.com/org/repo/pull/42").ok).toBe(false);
     } finally {
       if (prevAllowed === undefined) {
         delete process.env.LOADMASTER_ALLOWED_GH_HOSTS;

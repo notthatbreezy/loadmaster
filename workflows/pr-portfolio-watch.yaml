@@ -50,7 +50,7 @@ inputs:
               type: string
               minLength: 10
               pattern: "^https://[a-zA-Z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[0-9]+(?:/.*)?$"
-              description: Full HTTPS pull request URL (github.com or an enterprise host in LOADMASTER_ALLOWED_GH_HOSTS).
+              description: Full HTTPS pull request URL (github.com or a valid <tenant>.ghe.com host; custom exact-host overrides are optional).
             ownerSessionId:
               type: string
               minLength: 1
