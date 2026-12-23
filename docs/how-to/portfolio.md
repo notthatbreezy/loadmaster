@@ -54,6 +54,5 @@ finishes when none remain; `false` leaves it waiting for new targets.
    next due time.
 4. Stop the old run's schedule with `loadmaster_control`.
 
-This cutover preserves observed activity while allowing new activity to wake
-the coordinator. See [input limits](../reference/inputs.md#pr-portfolio-watch)
+See [input limits](../reference/inputs.md#pr-portfolio-watch)
 and [tool fields](../reference/tools.md#portfolio-management).

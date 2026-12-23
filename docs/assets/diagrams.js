@@ -25,9 +25,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     figure.className = "diagram";
     const rendered = document.createElement("div");
     rendered.className = "diagram-render";
-    rendered.setAttribute("role", "img");
     rendered.setAttribute("tabindex", "0");
-    rendered.setAttribute("aria-label", `Workflow diagram: ${pre.previousElementSibling?.textContent || "see adjacent description"}`);
+    let heading = pre.previousElementSibling;
+    while (heading && !/^H[1-6]$/.test(heading.tagName)) heading = heading.previousElementSibling;
+    const label = heading?.cloneNode(true);
+    label?.querySelectorAll(".headerlink").forEach(link => link.remove());
+    const name = label?.textContent.trim() || `Workflow ${index + 1}`;
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = "Diagram source (Mermaid)";
@@ -38,9 +41,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const result = await window.mermaid.render(`workflow-diagram-${index}`, code.textContent);
       rendered.innerHTML = result.svg;
+      rendered.setAttribute("role", "img");
+      rendered.setAttribute("aria-label", `${name} workflow`);
       details.open = false;
     } catch (error) {
       rendered.classList.add("diagram-error");
+      rendered.setAttribute("role", "status");
       rendered.textContent = "Diagram could not render. Read the description and source below.";
       console.error("Loadmaster documentation diagram failed", error);
     }

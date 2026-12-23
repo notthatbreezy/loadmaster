@@ -30,7 +30,6 @@ reports, portfolio URLs, and live data directories out of releases and Git.
 | Setting | Purpose |
 |---|---|
 | `COPILOT_HOME` | Selects Copilot's home; normal users need no override |
-| `COPILOT_SDK_PATH` | Contributor type checking against host SDK declarations in another installation |
 | `LOADMASTER_ALLOWED_GH_HOSTS` | Comma-separated exact-host replacement for the default PR host policy |
 
 The default host policy permits `github.com` and valid `<tenant>.ghe.com`

@@ -4,7 +4,7 @@
 delivery from an issue, rough idea, existing implementation, or existing PR.
 Its launching session coordinates versioned scope and planning, implementation,
 specialist review, human approval, publication, and feedback monitoring.
-The [README diagram](../../README.md#agent-implementation-lifecycle) shows an
+The [workflow overview](../../README.md#agent-implementation-lifecycle) shows an
 abbreviated default path; the YAML contains alternate entries, remediation,
 escalation, and monitoring branches.
 

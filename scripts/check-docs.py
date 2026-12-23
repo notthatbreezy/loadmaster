@@ -84,14 +84,27 @@ def check(site):
             errors.append(f"Missing canonical YAML link for {name}.")
     if (root / "docs" / "starters.md").exists():
         errors.append("starters.md must be generated from README, not maintained separately.")
+    index_source = (root / "docs" / "index.md").read_text(encoding="utf-8")
+    for reader_page in (root / "docs").rglob("*.md"):
+        if reader_page.name != "index.md" and reader_page.relative_to(root / "docs").as_posix() not in index_source:
+            errors.append(f"Home page lacks a task link to {reader_page.relative_to(root / 'docs')}.")
 
     private_markers = re.compile(
         r"[A-Za-z]:[\\/](?:Users|Projects)[\\/]|"
         r"AppData[\\/]|copilot-worktrees|build-machine|@users\.noreply",
         re.I,
     )
+    editorial_markers = re.compile(
+        r"Di.taxis|source of truth|Source and availability|"
+        r"Documentation built with|canonical Markdown|"
+        r"Pages build includes|local preparation|publication review|"
+        r"Documentation title|new examples use|README diagram",
+        re.I,
+    )
     for path in [root / "README.md", *(root / "docs").rglob("*.md")]:
         content = path.read_text(encoding="utf-8")
+        if editorial_markers.search(content):
+            errors.append(f"Contributor-only commentary in {path.relative_to(root)}.")
         if private_markers.search(content):
             errors.append(f"Private machine/account marker in {path.relative_to(root)}.")
         for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", content):
@@ -105,6 +118,12 @@ def check(site):
         if path.is_file() and path.suffix in {".html", ".js", ".css", ".json", ".xml", ".svg"}:
             if private_markers.search(path.read_text(encoding="utf-8")):
                 errors.append(f"Private machine/account marker in {path.relative_to(site)}.")
+    for path in pages:
+        if editorial_markers.search(path.read_text(encoding="utf-8")):
+            errors.append(f"Contributor-only commentary in rendered {path.relative_to(site)}.")
+    for forbidden in ["how-to/contribute", "how-to/docs-site"]:
+        if (site / forbidden).exists():
+            errors.append(f"Contributor-only page published at {forbidden}.")
 
     if errors:
         raise SystemExit("\n".join(errors))

@@ -16,7 +16,7 @@ def on_files(files, config):
         target = target.removeprefix("./")
         if target.startswith("docs/"):
             target = target.removeprefix("docs/")
-        elif target.startswith(("workflows/", "playbooks/", "src/")) or target == "THIRD_PARTY_NOTICES.md":
+        elif target.startswith(("workflows/", "playbooks/", "src/")) or target in {"THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md"}:
             target = f"{config.repo_url}/blob/main/{target}"
         return f"[{label}]({target})"
 
@@ -42,9 +42,3 @@ def on_page_markdown(markdown, page, config, files):
         return f"[{label}]({path}{separator}{anchor})"
 
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", resolve_link, markdown)
-
-
-def on_page_context(context, page, config, nav):
-    if page.file.src_uri == "starters.md":
-        page.edit_url = f"{config.repo_url}/edit/main/README.md"
-    return context

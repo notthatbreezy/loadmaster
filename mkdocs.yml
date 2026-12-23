@@ -1,9 +1,9 @@
 site_name: Loadmaster
-site_description: Reusable Copilot workflows, explained and operated.
+site_description: Reusable YAML state machines with visual review and durable execution in GitHub Copilot.
 site_url: https://notthatbreezy.github.io/loadmaster/
 repo_url: https://github.com/notthatbreezy/loadmaster
 repo_name: GitHub
-edit_uri: edit/main/docs/
+edit_uri: ""
 docs_dir: docs
 site_dir: site
 use_directory_urls: true
@@ -23,8 +23,6 @@ nav:
       - Watch a pull request: how-to/watch-pr.md
       - Manage a PR portfolio: how-to/portfolio.md
       - Choose lifecycle reports: how-to/lifecycle-reports.md
-      - Build and package: how-to/contribute.md
-      - Preview and publish docs: how-to/docs-site.md
       - Troubleshoot a run: how-to/troubleshoot.md
   - Explanation:
       - Execution and session roles: explanation/execution.md
@@ -45,7 +43,6 @@ markdown_extensions:
 extra_css:
   - assets/docs.css
 extra_javascript:
-  - https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.12.2/mermaid.min.js
   - assets/diagrams.js
 validation:
   nav:

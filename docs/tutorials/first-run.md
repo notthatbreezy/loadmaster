@@ -6,7 +6,7 @@ Allow a few minutes and some Copilot model credits.
 
 ## Before you begin
 
-Install Loadmaster using the [README instructions](../../README.md#install).
+Install Loadmaster using the [installation instructions](../../README.md#installation).
 Use a Copilot host that supports Canvas Extensions and experimental Dynamic
 Workflows. You need no repository, GitHub authentication, or additional agents.
 

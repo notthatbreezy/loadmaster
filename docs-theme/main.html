@@ -1,14 +1,27 @@
 {% extends "base.html" %}
+{% block site_meta %}
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="{{ config.site_description }}">
+{% if page and page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url }}">{% endif %}
+{% endblock %}
 {% block extrahead %}
-<link rel="icon" type="image/svg+xml" href="{{ 'assets/loadmaster.svg'|url }}">
 <script>
 document.documentElement.dataset.bsTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 </script>
+{% endblock %}
+{% block libs %}
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.12.2/mermaid.min.js"
+  integrity="sha384-1ggI9FC3CkghppRD/XCR4aD+jp4DxwXlJIW0wxhyTLNKuiZEW3c4BwcjKXl0iVAJ"
+  crossorigin="anonymous"></script>
 {% endblock %}
 {% block site_name %}
 <a class="skip-link" href="#docs-main">Skip to content</a>
 {{ super() }}
 {% endblock %}
+{% block repo %}
+<li class="nav-item"><a class="nav-link" href="{{ config.repo_url }}">GitHub</a></li>
+{% endblock %}
+{% block footer %}{% endblock %}
 {% block next_prev %}{% endblock %}
 {% block content %}
 <div class="col-md-3">{% include "toc.html" %}</div>

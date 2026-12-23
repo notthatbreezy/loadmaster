@@ -11,7 +11,7 @@ For portable repository-readable reports, choose `reportDestination: markdown`.
 Ask Copilot to prepare a launch proposal without starting it:
 
 ```text
-Prepare dev-feature-lifecycle for a roughIdea: "Improve the help text".
+Prepare dev-feature-lifecycle with brief "Improve the help text".
 Set reportDestination to "markdown" and reportFileName to "help-lifecycle.md".
 Use only reviewModels available in this host. Keep all human gates.
 Show me the proposed inputs; do not launch, edit code, or publish.
@@ -43,17 +43,14 @@ Use `artifactDestinations` for a deliberate per-stage override. For example:
 }
 ```
 
-Check document and section references on the human gate card before approval.
-The engine validates destination consistency, version pins, and report
-references; the owning session must actually save and verify the document.
+Save and verify the document, then check its document and section references
+on the human gate card before approval.
 
 ## Keep working notes separate
 
-Individual specialist reports and debate notes belong in internal,
-run/phase/pass-scoped working storage. Human-facing reports contain the
-consolidated findings and dispositions. Remote reviewers receive inline
-assembled playbooks and accessible artifact snapshots; they should not depend
-on your local filesystem.
+Keep individual specialist reports and debate notes in internal,
+run/phase/pass-scoped working storage. Put consolidated findings and
+dispositions in the human-facing report.
 
 See [Lifecycle review](../explanation/lifecycle-review.md) for the approval
 and remediation model, and [inputs](../reference/inputs.md#dev-feature-lifecycle)

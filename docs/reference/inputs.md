@@ -58,8 +58,8 @@ Failures are isolated per PR. Unknown readiness never reports ready.
 
 ## dev-feature-lifecycle
 
-[YAML](../../workflows/dev-feature-lifecycle.yaml). Documentation title:
-**Agent Implementation Lifecycle**. Stable catalog name: `dev-feature-lifecycle`.
+[YAML](../../workflows/dev-feature-lifecycle.yaml).
+**Agent Implementation Lifecycle** uses the catalog name `dev-feature-lifecycle`.
 
 | Field | Meaning / default |
 |---|---|
@@ -82,7 +82,7 @@ Failures are isolated per PR. Unknown readiness never reports ready.
 | `marginalDocumentId`, `marginalDocumentTitle` | Optional document identity hints |
 | `artifactDestinations` | Optional overrides for `scope`, `plan`, `planReview`, `implReview`, `prReview` |
 
-The schema retains hidden compatibility aliases `issueUrl`, `roughIdea`, and
-`modelPool`; new examples use the fields above.
+Compatibility aliases: `issueUrl` for `issueRef`, `roughIdea` for `brief`, and
+`modelPool` for `reviewModels`.
 Publication and PR-update gates always require direct human confirmation.
 See [review enforcement](../explanation/lifecycle-review.md).
