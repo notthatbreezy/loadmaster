@@ -1,0 +1,70 @@
+apiVersion: loadmaster/v1
+kind: StateMachine
+metadata:
+  name: session-wake
+  title: Session Wake
+  version: "1.0.0"
+  description: Reusable sub-machine that renders a safe templated prompt from upstream outputs and delivers it to the owning Copilot session as an immediate steering message.
+
+inputs:
+  schema:
+    type: object
+    additionalProperties: false
+    required: [prUrl, newHeadSha, changedSummary, promptTemplate]
+    properties:
+      prUrl:
+        type: string
+        title: Pull Request URL
+      previousHeadSha:
+        type: string
+        title: Previous Commit
+        default: ""
+      newHeadSha:
+        type: string
+        title: New Commit
+      changedSummary:
+        type: string
+        title: Change Summary
+      newDiscussionFingerprint:
+        type: string
+        title: Discussion Fingerprint
+        default: ""
+      promptTemplate:
+        type: string
+        title: Prompt Template
+        minLength: 1
+
+initial: wake_owning_session
+states:
+  wake_owning_session:
+    type: action
+    description: Deliver templated update prompt to the owning Copilot session via durable outbox.
+    action: session.wake
+    with:
+      deliveryMode: immediate
+      promptTemplate: { $bind: "/inputs/promptTemplate" }
+      templateValues:
+        prUrl: { $bind: "/inputs/prUrl" }
+        previousHeadSha: { $bind: "/inputs/previousHeadSha" }
+        newHeadSha: { $bind: "/inputs/newHeadSha" }
+        changedSummary: { $bind: "/inputs/changedSummary" }
+      cursor:
+        headSha: { $bind: "/inputs/newHeadSha" }
+        discussionFingerprint: { $bind: "/inputs/newDiscussionFingerprint" }
+    transitions:
+      woken: done
+      failure: failed
+
+  done:
+    type: terminal
+    status: succeeded
+    summary: Owning session woken; continue polling with updated cursor.
+    output:
+      headSha: { $bind: "/inputs/newHeadSha" }
+      discussionFingerprint: { $bind: "/inputs/newDiscussionFingerprint" }
+      wakeReceipt: { $bind: "/states/wake_owning_session/output" }
+
+  failed:
+    type: terminal
+    status: failed
+    summary: Failed to wake the owning session.

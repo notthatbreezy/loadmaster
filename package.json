@@ -1,0 +1,37 @@
+{
+  "name": "loadmaster",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local YAML state-machine workflow engine and React Flow canvas extension for GitHub Copilot",
+  "scripts": {
+    "build": "npm run build:canvas && npm run build:extension",
+    "build:canvas": "vite build",
+    "build:extension": "node scripts/build-extension.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "vitest run",
+    "install:user": "node scripts/install-user-extension.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.10.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "cron-parser": "^5.4.0",
+    "dagre": "^0.8.5",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "yaml": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/dagre": "^0.7.52",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.5.0",
+    "esbuild": "^0.25.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  }
+}

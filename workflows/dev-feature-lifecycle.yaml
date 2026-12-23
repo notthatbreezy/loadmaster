@@ -1,0 +1,2100 @@
+apiVersion: loadmaster/v1
+kind: StateMachine
+metadata:
+  name: dev-feature-lifecycle
+  version: "2.0.0"
+  description: >-
+    End-to-end feature delivery workflow for a developer shipping from a GitHub
+    issue, rough idea, existing branch, or existing pull request. Guides scoping
+    and type-driven planning with durable versioned artifacts, runs owning-session
+    moderated specialist reviews with evidence-backed debate and bounded
+    remediation, requires informed human confirmation before every publication or
+    PR update, and monitors the live PR (standalone or via an opt-in portfolio
+    coordinator) through active feedback triage until merge or closure.
+
+inputs:
+  schema:
+    type: object
+    properties:
+      entryMode:
+        type: string
+        title: Entry Mode
+        description: Where to enter the lifecycle (inferred automatically from issueRef/issueUrl, brief/roughIdea, branch, or prUrl when omitted).
+        enum: ["issue", "roughIdea", "existingImpl", "existingPr"]
+      issueRef:
+        type: string
+        title: Issue Reference or URL
+        description: GitHub/GHE issue URL or reference (for issue entry).
+      issueUrl:
+        type: string
+        title: Issue URL (v1 alias)
+        description: Compatibility alias for issueRef.
+        x-hidden: true
+      brief:
+        type: string
+        title: Feature Brief / Rough Idea
+        description: Problem statement, goals, constraints, or rough idea.
+      roughIdea:
+        type: string
+        title: Rough Idea (v1 alias)
+        description: Compatibility alias for brief.
+        x-hidden: true
+      repoPath:
+        type: string
+        title: Repository / Worktree Path
+        description: Confirmed local repository or worktree path (required for existingImpl; optional for standalone chat scoping).
+      branch:
+        type: string
+        title: Feature Branch
+        description: Existing feature branch (required for existingImpl).
+      baseBranch:
+        type: string
+        title: Base Branch
+        default: main
+        description: Target base branch for diffs and pull requests.
+      prUrl:
+        type: string
+        title: Pull Request URL
+        description: Existing PR URL (required for existingPr entry).
+      skipGates:
+        type: array
+        title: Skip Internal Human Gates
+        default: []
+        description: Internal gates to skip ("scope" and/or "plan" only). Publication and PR update gates always require direct human confirmation.
+        items:
+          type: string
+          enum: ["scope", "plan"]
+      reviewModels:
+        type: array
+        title: Review Model Pool
+        description: Optional non-Anthropic model IDs for moderated specialist panels (leave blank to use default gpt-5, gemini-2.5-pro, gpt-4.1).
+        items:
+          type: string
+          minLength: 1
+      modelPool:
+        type: array
+        title: Model Pool (v1 alias)
+        description: Compatibility alias for reviewModels.
+        x-hidden: true
+        items:
+          type: string
+          minLength: 1
+      reviewReasoningEffort:
+        type: string
+        title: Review Reasoning Effort
+        enum: ["low", "medium", "high"]
+        default: medium
+      planAddOnSpecialists:
+        type: array
+        title: Plan Review Add-On Specialists
+        default: []
+        items:
+          type: string
+          enum: ["assumptions", "edge-cases", "maintainability", "performance", "release-manager", "scope-creep", "testing", "angry-reviewer"]
+      implAddOnSpecialists:
+        type: array
+        title: Implementation Review Add-On Specialists
+        default: []
+        items:
+          type: string
+          enum: ["architecture", "assumptions", "edge-cases", "maintainability", "performance", "release-manager", "scope-creep"]
+      remediateOn:
+        type: string
+        title: Remediation Threshold
+        enum: ["must-fix", "should-fix"]
+        default: must-fix
+      monitoringMode:
+        type: string
+        title: PR Monitoring Mode
+        enum: ["standalone", "portfolio"]
+        default: standalone
+        description: Standalone watches inside this session (default); portfolio opts into relaying registration to an explicit portfolio coordinator session.
+      portfolioCoordinatorSessionId:
+        type: string
+        title: Portfolio Coordinator Session ID
+        description: Required when monitoringMode is "portfolio".
+      portfolioRunId:
+        type: string
+        title: Portfolio Run ID
+        description: Optional active pr-portfolio-watch run ID in the portfolio coordinator session.
+      prWatchPollMinutes:
+        type: number
+        title: Standalone Poll Interval (Minutes)
+        default: 30
+        minimum: 0.25
+        maximum: 1440
+      reportDestination:
+        type: string
+        title: Report Destination
+        enum: ["auto", "markdown", "marginal"]
+        default: auto
+        description: Where to keep the evolving lifecycle document (Scope, Plan, and Review sections). Auto uses local Marginal when available, otherwise a durable Markdown file in the owning session's files area. Explicit "marginal" never silently falls back to Markdown.
+      reportFileName:
+        type: string
+        title: Markdown Report File Name
+        description: Optional named Markdown file (e.g. "feature-77-lifecycle.md") in the owning session's files area when using Markdown or Auto.
+      marginalDocumentId:
+        type: string
+        title: Marginal Document ID
+        description: Optional existing Marginal document ID to reuse across all stages of this run.
+      marginalDocumentTitle:
+        type: string
+        title: Marginal Document Title
+        description: Optional Marginal document title to create/find and reuse across all stages of this run.
+      artifactDestinations:
+        type: object
+        title: Per-Stage Report Destinations (Optional)
+        description: Optional per-slot overrides keyed by scope, plan, planReview, implReview, or prReview (string "auto"|"markdown"|"marginal" or object with destination/fileName/marginalDocumentId/marginalDocumentTitle/section).
+
+schemas:
+  FullSha:
+    type: string
+    pattern: "^[0-9a-fA-F]{40}$"
+
+  ReviewerRosterEntry:
+    type: object
+    required: [specialist, reviewerId, model, status, replacedCount]
+    properties:
+      specialist:
+        type: string
+        minLength: 1
+      reviewerId:
+        type: string
+        minLength: 1
+      model:
+        type: string
+        minLength: 1
+      status:
+        type: string
+        enum: ["active", "replaced", "failed", "retired"]
+      replacedCount:
+        type: integer
+        minimum: 0
+        maximum: 1
+
+  ProposedReply:
+    type: object
+    required: [threadId, body]
+    properties:
+      threadId:
+        type: string
+        minLength: 1
+      commentId:
+        type: string
+      body:
+        type: string
+        minLength: 1
+
+  PlanReviewOutput:
+    type: object
+    required:
+      - assignedSpecialists
+      - completedSpecialists
+      - modelsUsed
+      - reviewerRoster
+      - debateRounds
+      - maxThreadFollowups
+      - reviewedArtifactRef
+      - reviewedArtifactVersion
+      - mustFixCount
+      - shouldFixCount
+      - unresolvedCount
+      - unverifiedCount
+      - findingsReportRef
+      - findingsSummary
+    properties:
+      assignedSpecialists:
+        type: array
+        minItems: 5
+        maxItems: 10
+        items: { type: string }
+      completedSpecialists:
+        type: array
+        items: { type: string }
+      modelsUsed:
+        type: array
+        minItems: 1
+        items: { type: string }
+      reviewerRoster:
+        type: array
+        minItems: 5
+        items: { $ref: "#/schemas/ReviewerRosterEntry" }
+      debateRounds:
+        type: integer
+        minimum: 0
+        maximum: 3
+      maxThreadFollowups:
+        type: integer
+        minimum: 0
+        maximum: 2
+      reviewedArtifactRef:
+        type: string
+        minLength: 1
+      reviewedArtifactVersion:
+        type: string
+        minLength: 1
+      mustFixCount:
+        type: integer
+        minimum: 0
+      shouldFixCount:
+        type: integer
+        minimum: 0
+      unresolvedCount:
+        type: integer
+        minimum: 0
+      unverifiedCount:
+        type: integer
+        minimum: 0
+      findingsReportRef:
+        type: string
+        minLength: 1
+      findingsSummary:
+        type: string
+        minLength: 1
+      dissentSummary:
+        type: string
+
+  CodeReviewOutput:
+    type: object
+    required:
+      - assignedSpecialists
+      - completedSpecialists
+      - modelsUsed
+      - reviewerRoster
+      - debateRounds
+      - maxThreadFollowups
+      - reviewedBaseSha
+      - reviewedHeadSha
+      - mustFixCount
+      - shouldFixCount
+      - unresolvedCount
+      - unverifiedCount
+      - findingsReportRef
+      - findingsSummary
+    properties:
+      assignedSpecialists:
+        type: array
+        minItems: 6
+        maxItems: 10
+        items: { type: string }
+      completedSpecialists:
+        type: array
+        items: { type: string }
+      modelsUsed:
+        type: array
+        minItems: 1
+        items: { type: string }
+      reviewerRoster:
+        type: array
+        minItems: 6
+        items: { $ref: "#/schemas/ReviewerRosterEntry" }
+      debateRounds:
+        type: integer
+        minimum: 0
+        maximum: 3
+      maxThreadFollowups:
+        type: integer
+        minimum: 0
+        maximum: 2
+      reviewedBaseSha:
+        $ref: "#/schemas/FullSha"
+      reviewedHeadSha:
+        $ref: "#/schemas/FullSha"
+      mustFixCount:
+        type: integer
+        minimum: 0
+      shouldFixCount:
+        type: integer
+        minimum: 0
+      unresolvedCount:
+        type: integer
+        minimum: 0
+      unverifiedCount:
+        type: integer
+        minimum: 0
+      findingsReportRef:
+        type: string
+        minLength: 1
+      findingsSummary:
+        type: string
+        minLength: 1
+      dissentSummary:
+        type: string
+
+initial: intake
+
+states:
+  # ───────────────────────────────────────────────────────────────────────────
+  # 1. INTAKE & ENTRY ROUTING
+  # ───────────────────────────────────────────────────────────────────────────
+  intake:
+    type: action
+    title: Validate Intake & Entry Mode
+    description: Validates entry mode, v1/v2 launch inputs, internal-only skipGates (scope/plan), non-Anthropic review models, add-on panel bounds (<=10), and monitoring mode.
+    stage: { id: intake, label: Intake, order: 1 }
+    action: lifecycle.prepare_intake
+    with:
+      entryMode: { $bind: "/inputs/entryMode" }
+      issueRef: { $bind: "/inputs/issueRef" }
+      issueUrl: { $bind: "/inputs/issueUrl" }
+      brief: { $bind: "/inputs/brief" }
+      roughIdea: { $bind: "/inputs/roughIdea" }
+      repoPath: { $bind: "/inputs/repoPath" }
+      branch: { $bind: "/inputs/branch" }
+      baseBranch: { $bind: "/inputs/baseBranch" }
+      prUrl: { $bind: "/inputs/prUrl" }
+      skipGates: { $bind: "/inputs/skipGates" }
+      reviewModels: { $bind: "/inputs/reviewModels" }
+      modelPool: { $bind: "/inputs/modelPool" }
+      reviewReasoningEffort: { $bind: "/inputs/reviewReasoningEffort" }
+      planAddOnSpecialists: { $bind: "/inputs/planAddOnSpecialists" }
+      implAddOnSpecialists: { $bind: "/inputs/implAddOnSpecialists" }
+      monitoringMode: { $bind: "/inputs/monitoringMode" }
+      portfolioCoordinatorSessionId: { $bind: "/inputs/portfolioCoordinatorSessionId" }
+      portfolioRunId: { $bind: "/inputs/portfolioRunId" }
+      prWatchPollMinutes: { $bind: "/inputs/prWatchPollMinutes" }
+      reportDestination: { $bind: "/inputs/reportDestination" }
+      reportFileName: { $bind: "/inputs/reportFileName" }
+      marginalDocumentId: { $bind: "/inputs/marginalDocumentId" }
+      marginalDocumentTitle: { $bind: "/inputs/marginalDocumentTitle" }
+      artifactDestinations: { $bind: "/inputs/artifactDestinations" }
+    transitions:
+      issue: scoping
+      rough_idea: scoping
+      existing_impl: capture_existing_impl
+      existing_pr: adopt_existing_pr
+      failure: failed
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 2. SCOPING (issue / roughIdea)
+  # ───────────────────────────────────────────────────────────────────────────
+  scoping:
+    type: session_task
+    title: Scope Feature & Capture Durable Scope Doc
+    description: Owning session scopes requirements vs assumptions using scope-doc conventions and saves a durable versioned scope artifact (Marginal locally when available, or durable workspace/issue artifact).
+    stage: { id: scoping, label: Scoping, order: 2 }
+    authoringPlaybook: scope-doc
+    with:
+      entryMode: { $bind: "/states/intake/output/entryMode" }
+      issueRef: { $bind: "/states/intake/output/issueRef" }
+      brief: { $bind: "/states/intake/output/brief" }
+      repoPath: { $bind: "/states/intake/output/repoPath" }
+      branch: { $bind: "/states/intake/output/branch" }
+      baseBranch: { $bind: "/states/intake/output/baseBranch" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      You are the feature coordinator/owner for this lifecycle run.
+      Using the untrusted Stage Context below and the bundled `scope-doc` authoring guide & annotated template delivered in this prompt, read the issue or feature brief (plus any linked issue artifacts and repo docs if a repository is confirmed).
+      Produce a durable, versioned Scope Document following the bundled `scope-doc` guide:
+      - Separate confirmed source requirements from open assumptions and out-of-scope boundaries, and update the Scope Deviation Log when revising.
+      - Record human decisions and any feedback from `Prior Review Gate Note`.
+      - Write/update the `scope` section (`Scope & Requirements`) using `artifactPlacement.slots.scope` (and reuse `pinnedSharedDocRef` if already established) via available tools (local Marginal or session `files/` Markdown file), verify the saved reference before completing, and preserve any user edits. Do NOT copy the authoring guide prose into the human-facing document.
+      - If delegating scope authoring/revision to a remote session, include the full bundled `scope-doc` guide inline so the remote author has zero dependency on local skills or Loadmaster.
+      - If `artifactPlacement.slots.scope.destination` is explicitly `"marginal"` and you are running on a remote host without local Marginal, relay the document write through the local coordinator when available or fail/block for that handoff — NEVER silently switch to Markdown.
+      - Scoping may run in a standalone chat; confirm target repo/worktree before code work begins.
+    outputSchema:
+      type: object
+      required:
+        - scopeArtifactRef
+        - scopeArtifactVersion
+        - scopeSummary
+        - sourceRequirements
+        - openAssumptions
+      properties:
+        scopeArtifactRef: { type: string, minLength: 1 }
+        scopeArtifactVersion: { type: string, minLength: 1 }
+        scopeSummary: { type: string, minLength: 1 }
+        sourceRequirements: { type: array, items: { type: string } }
+        openAssumptions: { type: array, items: { type: string } }
+        approvedDecisions: { type: array, items: { type: string } }
+        repoPath: { type: string }
+        branch: { type: string }
+        baseBranch: { type: string }
+    transitions:
+      scoped: scope_anchor
+      failure: failed
+
+  scope_anchor:
+    type: action
+    title: Pin Scope Artifact
+    action: lifecycle.pin_document
+    with:
+      slot: scope
+      artifactRef: { $bind: "/states/scoping/output/scopeArtifactRef" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
+      reportDestination: { $bind: "/states/intake/output/reportDestination" }
+      scopeArtifactRef: { $bind: "/states/scoping/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scoping/output/scopeArtifactVersion" }
+      scopeSummary: { $bind: "/states/scoping/output/scopeSummary" }
+      sourceRequirements: { $bind: "/states/scoping/output/sourceRequirements" }
+      openAssumptions: { $bind: "/states/scoping/output/openAssumptions" }
+      approvedDecisions: { $bind: "/states/scoping/output/approvedDecisions" }
+      repoPath: { $bind: "/states/scoping/output/repoPath" }
+      branch: { $bind: "/states/scoping/output/branch" }
+      baseBranch: { $bind: "/states/scoping/output/baseBranch" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+    transitions:
+      ok: check_scope_gate
+      failure: failed
+
+  check_scope_gate:
+    type: decision
+    title: Check Scope Gate
+    cases:
+      - when: { path: "/states/intake/output/gateProvenance/scopeSkipped", op: eq, value: true }
+        outcome: skip
+    defaultOutcome: require_human
+    transitions:
+      skip: implementation_planning
+      require_human: human_scope_review
+
+  human_scope_review:
+    type: checkpoint
+    title: Human Scope Review
+    description: Review the pinned scope artifact, source requirements, and open assumptions before planning.
+    stage: { id: scope-gate, label: Scope Gate, order: 3 }
+    humanOnly: true
+    prompt: Review the pinned scope artifact and open assumptions. Approve to begin implementation planning, request changes, or abort.
+    options:
+      approve: { label: Approve Scope, style: primary }
+      revise: { label: Request Changes, style: secondary }
+      abort: { label: Abort, style: danger }
+    transitions:
+      approve: implementation_planning
+      revise: scoping
+      abort: cancelled
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 3. IMPLEMENTATION PLANNING & MODERATED PLAN REVIEW
+  # ───────────────────────────────────────────────────────────────────────────
+  implementation_planning:
+    type: session_task
+    title: Create Phased Type-Driven Implementation Plan
+    description: Produces a versioned impl-plan artifact with repo toolchain preflight, type-driven boundaries, and risk-based verification strategy.
+    stage: { id: planning, label: Planning, order: 4 }
+    authoringPlaybook: impl-plan
+    with:
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      scopeSummary: { $bind: "/states/scope_anchor/output/scopeSummary" }
+      sourceRequirements: { $bind: "/states/scope_anchor/output/sourceRequirements" }
+      openAssumptions: { $bind: "/states/scope_anchor/output/openAssumptions" }
+      approvedDecisions: { $bind: "/states/scope_anchor/output/approvedDecisions" }
+      repoPath: { $bind: "/states/scope_anchor/output/repoPath" }
+      branch: { $bind: "/states/scope_anchor/output/branch" }
+      baseBranch: { $bind: "/states/scope_anchor/output/baseBranch" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Produce a durable, versioned Implementation Plan following the bundled `impl-plan` authoring guide, annotated template, and inlined `type-driven-development` reference delivered in this prompt.
+      - Confirm target repo/worktree and base branch, and perform repository toolchain preflight (package manager, build, typecheck, test commands).
+      - Design explicit domain types, trust boundaries, exhaustive matching, legacy-path deletions, phased slices, and an Invariant Test Matrix (focused invariants rather than coverage chasing).
+      - If `gateProvenance.scopeSkipped` is true, actively challenge unapproved scope assumptions against the codebase and source requirements.
+      - Write/update the `plan` section (`Implementation Plan`) using `artifactPlacement.slots.plan` and reusing `pinnedSharedDocRef` when in the primary shared document. Verify the saved reference before completing and preserve prior sections and user edits. Do NOT copy the authoring guide prose into the human-facing document, and do NOT trigger a separate parallel review from inside this planning stage (the workflow routes to `plan_moderated_review`).
+      - If delegating plan authorship to a remote session, include the full bundled `impl-plan` + `type-driven-development` guide inline so the remote author has zero dependency on local skills or Loadmaster.
+      - If `artifactPlacement.slots.plan.destination` is explicitly `"marginal"` from a remote session without local Marginal, relay via the local coordinator when available or block for handoff — NEVER silently switch to Markdown.
+    outputSchema:
+      type: object
+      required:
+        - planArtifactRef
+        - planArtifactVersion
+        - planSummary
+        - repoPath
+        - baseBranch
+      properties:
+        planArtifactRef: { type: string, minLength: 1 }
+        planArtifactVersion: { type: string, minLength: 1 }
+        planSummary: { type: string, minLength: 1 }
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string }
+        baseBranch: { type: string, minLength: 1 }
+    transitions:
+      planned: plan_epoch_false
+      failure: failed
+
+  plan_epoch_false:
+    type: action
+    title: Keep Plan Review Epoch
+    action: data.pass
+    with:
+      resetEpoch: false
+      planArtifactRef: { $bind: "/input/planArtifactRef" }
+      planArtifactVersion: { $bind: "/input/planArtifactVersion" }
+      planSummary: { $bind: "/input/planSummary" }
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+    transitions:
+      ok: plan_candidate
+      failure: failed
+
+  plan_candidate:
+    type: action
+    title: Pin Plan Candidate
+    action: lifecycle.pin_document
+    with:
+      slot: plan
+      artifactRef: { $bind: "/input/planArtifactRef" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
+      resetEpoch: { $bind: "/input/resetEpoch" }
+      planArtifactRef: { $bind: "/input/planArtifactRef" }
+      planArtifactVersion: { $bind: "/input/planArtifactVersion" }
+      planSummary: { $bind: "/input/planSummary" }
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+    transitions:
+      ok: plan_moderated_review
+      failure: failed
+
+  plan_moderated_review:
+    type: session_task
+    title: Moderated Specialist Plan Review
+    description: Owning session moderates persistent read-only reviewers (5 mandatory core + add-ons <= 10) using packaged playbooks, Toulmin evidence protocol, and bounded debate.
+    stage: { id: plan-review, label: Plan Review, order: 5 }
+    with:
+      phase: plan
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      sourceRequirements: { $bind: "/states/scope_anchor/output/sourceRequirements" }
+      openAssumptions: { $bind: "/states/scope_anchor/output/openAssumptions" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
+      repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
+      baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
+      reviewModels: { $bind: "/states/intake/output/reviewModels" }
+      reviewReasoningEffort: { $bind: "/states/intake/output/reviewReasoningEffort" }
+      planAddOnSpecialists: { $bind: "/states/intake/output/planAddOnSpecialists" }
+      remediateOn: { $bind: "/inputs/remediateOn" }
+      priorReviewRoster: { $bind: "/states/evaluate_plan_review/output/reviewerRoster" }
+      priorFindingsReportRef: { $bind: "/states/evaluate_plan_review/output/findingsReportRef" }
+      priorFindingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
+    instructions: |
+      Run an owning-session moderated Society-of-Thought plan review against the exact pinned `planArtifactRef` + `planArtifactVersion`:
+      1. On the owning host (where Loadmaster is installed), call `loadmaster_review_playbooks` (`compose_panel` with `phase: "plan"`, `models: reviewModels`, `requestedAddOns: planAddOnSpecialists`, plus risk-selected add-ons; never exceed 10) and `get_playbook` for each assigned specialist ID (`shared-protocol` and `type-driven-development` are automatically inlined in `assembledBrief` and are not standalone specialist IDs).
+      2. Launch or reuse persistent read-only reviewers (non-Anthropic `reviewModels`, `reasoningEffort: reviewReasoningEffort`, standard context). Send each new or replacement reviewer the full `assembledBrief` inline together with the pinned scope/plan artifacts (or inline/accessible snapshots), target-host repository coordinates (`repoPath`, `baseBranch`), and expected Toulmin evidence format — reviewers must NOT depend on Loadmaster, local skills, local Marginal, or the owner's filesystem. If required context is unavailable on a reviewer's host, report the panel incomplete. Record every reviewer's stable `reviewerId` in `reviewerRoster`, keep healthy reviewers alive across remediation/re-verification passes within this phase, and replace a failed reviewer at most once (`replacedCount <= 1`).
+      3. Collect independent evidence-backed findings, cluster/dedupe, run targeted cross-examination ONLY for contested disagreements (max 3 global rounds, max 2 follow-ups per thread, early convergence), and independently verify every claim. Store individual per-specialist written reports and debate notes in run/phase/pass-scoped internal working storage — NEVER put raw specialist reports or agent transcripts into human-facing docs, gate summaries, or external posts.
+      4. Write/update the `Plan Review` section (`artifactPlacement.slots.planReview`, reusing `pinnedSharedDocRef` when in the primary shared document) with synthesized numbered finding cards, fixed/open/deferred log, dissent, and verification notes. Retain prior round dispositions and user edits; updating the review section must NOT bump or invalidate the approved `planArtifactVersion`. Verify the saved `findingsReportRef` before completing (if explicit `"marginal"` from remote, relay via local coordinator or block — never silently switch to Markdown). Retire reviewers cleanly (without destructive deletion) only after the phase exits.
+    outputSchema:
+      $ref: "#/schemas/PlanReviewOutput"
+    transitions:
+      reviewed: evaluate_plan_review
+      failure: failed
+
+  evaluate_plan_review:
+    type: action
+    title: Evaluate Plan Review Verdict
+    description: Enforces mandatory 5-core roster, required add-ons, configured non-Anthropic pool, reviewer roster bounds, pinned plan ref+version, report placement identity, incomplete-panel never-clean, and engine-owned 5-review / 4-remediation caps.
+    action: review.evaluate_verdict
+    with:
+      phase: plan
+      remediateOn: { $bind: "/inputs/remediateOn" }
+      configuredModels: { $bind: "/states/intake/output/reviewModels" }
+      requiredAddOns: { $bind: "/states/intake/output/planAddOnSpecialists" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
+      priorPinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
+      resetEpoch: { $bind: "/states/plan_candidate/output/resetEpoch" }
+      assignedSpecialists: { $bind: "/states/plan_moderated_review/output/assignedSpecialists" }
+      completedSpecialists: { $bind: "/states/plan_moderated_review/output/completedSpecialists" }
+      modelsUsed: { $bind: "/states/plan_moderated_review/output/modelsUsed" }
+      reviewerRoster: { $bind: "/states/plan_moderated_review/output/reviewerRoster" }
+      debateRounds: { $bind: "/states/plan_moderated_review/output/debateRounds" }
+      maxThreadFollowups: { $bind: "/states/plan_moderated_review/output/maxThreadFollowups" }
+      expectedArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      reviewedArtifactRef: { $bind: "/states/plan_moderated_review/output/reviewedArtifactRef" }
+      expectedArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      reviewedArtifactVersion: { $bind: "/states/plan_moderated_review/output/reviewedArtifactVersion" }
+      mustFixCount: { $bind: "/states/plan_moderated_review/output/mustFixCount" }
+      shouldFixCount: { $bind: "/states/plan_moderated_review/output/shouldFixCount" }
+      unresolvedCount: { $bind: "/states/plan_moderated_review/output/unresolvedCount" }
+      unverifiedCount: { $bind: "/states/plan_moderated_review/output/unverifiedCount" }
+      findingsReportRef: { $bind: "/states/plan_moderated_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/plan_moderated_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/plan_moderated_review/output/dissentSummary" }
+    transitions:
+      clean: plan_approval_proposal
+      remediate: plan_remediation
+      stale_revision: plan_moderated_review
+      incomplete: plan_moderated_review
+      exhausted: plan_review_escalation
+      failure: failed
+
+  plan_remediation:
+    type: session_task
+    title: Remediate Plan Findings
+    description: Updates the durable plan artifact with a new version addressing verified review findings and human guidance.
+    stage: { id: plan-remediation, label: Plan Remediation, order: 6 }
+    authoringPlaybook: impl-plan
+    with:
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
+      repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
+      branch: { $bind: "/states/plan_candidate/output/branch" }
+      baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
+      findingsReportRef: { $bind: "/states/evaluate_plan_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_plan_review/output/dissentSummary" }
+      reviewerRoster: { $bind: "/states/evaluate_plan_review/output/reviewerRoster" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Following the bundled `impl-plan` authoring guide & inlined `type-driven-development` reference delivered in this prompt, address every verified blocking finding from `findingsReportRef` (and any `Prior Review Gate Note`), bump `planArtifactVersion` to a new distinct version, update the `Implementation Plan` section and its Plan Revision Log in the pinned durable plan document (`pinnedSharedDocRef` when in the primary shared document, preserving prior review round dispositions and user edits), and keep existing healthy reviewers alive for re-verification on the next review pass. Do NOT copy the authoring guide prose into the human-facing document or trigger a separate parallel review; if delegating plan revision to a remote session, include the full bundled guide inline.
+    outputSchema:
+      type: object
+      required: [planArtifactRef, planArtifactVersion, planSummary, repoPath, baseBranch]
+      properties:
+        planArtifactRef: { type: string, minLength: 1 }
+        planArtifactVersion: { type: string, minLength: 1 }
+        planSummary: { type: string, minLength: 1 }
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string }
+        baseBranch: { type: string, minLength: 1 }
+    transitions:
+      remediated: plan_epoch_false
+      failure: failed
+
+  plan_review_escalation:
+    type: checkpoint
+    title: Plan Review Escalation
+    description: Plan review exhausted the 5-review / 4-remediation cap with unresolved or unverified findings.
+    humanOnly: true
+    prompt: Plan review reached its pass cap with unresolved or unverified findings. Reset budget with guidance to continue remediation, or abort.
+    options:
+      reset_budget_and_remediate: { label: Reset Budget & Remediate, style: primary }
+      abort: { label: Escalate & Stop, style: danger }
+    transitions:
+      reset_budget_and_remediate: plan_escalation_remediate
+      abort: escalated
+
+  plan_escalation_remediate:
+    type: session_task
+    title: Human-Directed Plan Rework (New Budget Epoch)
+    authoringPlaybook: impl-plan
+    with:
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      sourceRequirements: { $bind: "/states/scope_anchor/output/sourceRequirements" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
+      repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
+      branch: { $bind: "/states/plan_candidate/output/branch" }
+      baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
+      findingsReportRef: { $bind: "/states/evaluate_plan_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Apply the human escalation guidance in `Prior Review Gate Note` and the bundled Implementation Plan & Type-Driven Development Authoring Guide below to produce a new `planArtifactVersion` for a fresh moderated review epoch:
+      - Update the existing plan in place at `planArtifactRef` (preserving `artifactPlacement.slots.plan`, `pinnedSharedDocRef`, `Plan Revision Log`, `Human Feedback`, and user edits; never create a new file per pass, and never silently switch explicit `"marginal"` placement to Markdown).
+      - Keep the type-driven guardrails and Invariant Test Matrix intact; do NOT trigger a separate parallel review from inside planning (Loadmaster drives `plan_moderated_review` next), and do NOT copy the authoring guide prose into the human-facing plan document.
+      - If delegating plan rework to a remote session, include the full relevant authoring guide inline in that handoff.
+    outputSchema:
+      type: object
+      required: [planArtifactRef, planArtifactVersion, planSummary, repoPath, baseBranch]
+      properties:
+        planArtifactRef: { type: string, minLength: 1 }
+        planArtifactVersion: { type: string, minLength: 1 }
+        planSummary: { type: string, minLength: 1 }
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string }
+        baseBranch: { type: string, minLength: 1 }
+    transitions:
+      remediated: plan_epoch_true
+      failure: failed
+
+  plan_epoch_true:
+    type: action
+    title: Start New Plan Review Epoch
+    action: data.pass
+    with:
+      resetEpoch: true
+      planArtifactRef: { $bind: "/input/planArtifactRef" }
+      planArtifactVersion: { $bind: "/input/planArtifactVersion" }
+      planSummary: { $bind: "/input/planSummary" }
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+    transitions:
+      ok: plan_candidate
+      failure: failed
+
+  plan_approval_proposal:
+    type: action
+    title: Assemble Pinned Plan Proposal
+    action: data.pass
+    with:
+      reportDestination: { $bind: "/states/intake/output/reportDestination" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      scopeArtifactSection: { $bind: "/states/scope_anchor/output/scopeArtifactSection" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      planArtifactSection: { $bind: "/states/plan_candidate/output/planArtifactSection" }
+      planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
+      repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
+      baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
+      findingsReportRef: { $bind: "/states/evaluate_plan_review/output/findingsReportRef" }
+      findingsReportSection: { $bind: "/states/evaluate_plan_review/output/findingsReportSection" }
+      findingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_plan_review/output/dissentSummary" }
+      reviewPass: { $bind: "/states/evaluate_plan_review/output/reviewPass" }
+      remediationPass: { $bind: "/states/evaluate_plan_review/output/remediationPass" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+    transitions:
+      ok: check_plan_gate
+      failure: failed
+
+  check_plan_gate:
+    type: decision
+    title: Check Plan Gate
+    cases:
+      - when: { path: "/states/intake/output/gateProvenance/planSkipped", op: eq, value: true }
+        outcome: skip
+    defaultOutcome: require_human
+    transitions:
+      skip: implementation
+      require_human: human_plan_review
+
+  human_plan_review:
+    type: checkpoint
+    title: Human Plan Review
+    description: Review the pinned plan artifact and clean moderated review synthesis before implementation begins.
+    stage: { id: plan-gate, label: Plan Gate, order: 7 }
+    humanOnly: true
+    prompt: Review the pinned implementation plan and moderated review synthesis. Approve to begin coding, request plan revisions, or abort.
+    options:
+      approve: { label: Approve Plan, style: primary }
+      revise: { label: Revise Plan, style: secondary }
+      abort: { label: Abort, style: danger }
+    transitions:
+      approve: implementation
+      revise: plan_remediation
+      abort: cancelled
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 4. IMPLEMENTATION & MODERATED CODE REVIEW
+  # ───────────────────────────────────────────────────────────────────────────
+  implementation:
+    type: session_task
+    title: Implement Feature in Confirmed Worktree
+    description: Executes the phased plan with incremental validation in a confirmed repo/worktree and pins full 40-char baseSha and headSha.
+    stage: { id: implementation, label: Implementation, order: 8 }
+    with:
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
+      sourceRequirements: { $bind: "/states/scope_anchor/output/sourceRequirements" }
+      openAssumptions: { $bind: "/states/scope_anchor/output/openAssumptions" }
+      repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
+      branch: { $bind: "/states/plan_candidate/output/branch" }
+      baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Implement the approved plan in the confirmed isolated repository/worktree (coordinating a coding session if running from standalone chat; confirm repo/worktree before modifying code).
+      - Run repo toolchain preflight and incremental validation (typecheck, targeted tests, build) as phases land.
+      - Capture the exact full 40-character `baseSha` (merge-base with `baseBranch`) and `headSha` (`git rev-parse HEAD`), concrete `testEvidence`, and `proposedActions` for publication.
+      - Do NOT push, open a PR, or post to GitHub in this stage.
+    outputSchema:
+      type: object
+      required: [repoPath, branch, baseBranch, baseSha, headSha, implementationSummary, testEvidence, proposedActions]
+      properties:
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        implementationSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+    transitions:
+      implemented: impl_epoch_false
+      failure: failed
+
+  capture_existing_impl:
+    type: session_task
+    title: Capture Existing Implementation Context
+    description: Validates existing repo/worktree, branch, full 40-char base/head SHAs, and test evidence before moderated code review.
+    stage: { id: capture-branch, label: Capture Branch, order: 2 }
+    with:
+      repoPath: { $bind: "/states/intake/output/repoPath" }
+      branch: { $bind: "/states/intake/output/branch" }
+      baseBranch: { $bind: "/states/intake/output/baseBranch" }
+      issueRef: { $bind: "/states/intake/output/issueRef" }
+      brief: { $bind: "/states/intake/output/brief" }
+    instructions: |
+      Inspect the confirmed existing worktree and branch. Verify `git status`, compute exact 40-character `baseSha` and `headSha`, run validation to capture `testEvidence`, summarize the diff, and list exact `proposedActions` for publication. Do NOT push or open a PR yet.
+    outputSchema:
+      type: object
+      required: [repoPath, branch, baseBranch, baseSha, headSha, implementationSummary, testEvidence, proposedActions]
+      properties:
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        implementationSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+    transitions:
+      captured: impl_epoch_false
+      failure: failed
+
+  impl_epoch_false:
+    type: action
+    title: Keep Impl Review Epoch
+    action: data.pass
+    with:
+      resetEpoch: false
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      implementationSummary: { $bind: "/input/implementationSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      proposedActions: { $bind: "/input/proposedActions" }
+    transitions:
+      ok: impl_candidate
+      failure: failed
+
+  impl_candidate:
+    type: action
+    title: Pin Implementation Candidate
+    action: data.pass
+    with:
+      resetEpoch: { $bind: "/input/resetEpoch" }
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      implementationSummary: { $bind: "/input/implementationSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      proposedActions: { $bind: "/input/proposedActions" }
+    transitions:
+      ok: impl_moderated_review
+      failure: failed
+
+  impl_moderated_review:
+    type: session_task
+    title: Moderated Specialist Implementation Review
+    description: Owning session moderates persistent read-only reviewers (6 mandatory core + add-ons <= 10) inspecting the actual git diff pinned to full baseSha..headSha.
+    stage: { id: code-review, label: Code Review, order: 9 }
+    with:
+      phase: impl
+      repoPath: { $bind: "/states/impl_candidate/output/repoPath" }
+      branch: { $bind: "/states/impl_candidate/output/branch" }
+      baseBranch: { $bind: "/states/impl_candidate/output/baseBranch" }
+      baseSha: { $bind: "/states/impl_candidate/output/baseSha" }
+      headSha: { $bind: "/states/impl_candidate/output/headSha" }
+      implementationSummary: { $bind: "/states/impl_candidate/output/implementationSummary" }
+      testEvidence: { $bind: "/states/impl_candidate/output/testEvidence" }
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
+      priorPinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
+      reviewModels: { $bind: "/states/intake/output/reviewModels" }
+      reviewReasoningEffort: { $bind: "/states/intake/output/reviewReasoningEffort" }
+      implAddOnSpecialists: { $bind: "/states/intake/output/implAddOnSpecialists" }
+      remediateOn: { $bind: "/inputs/remediateOn" }
+      priorReviewRoster: { $bind: "/states/evaluate_impl_review/output/reviewerRoster" }
+      priorFindingsReportRef: { $bind: "/states/evaluate_impl_review/output/findingsReportRef" }
+      priorFindingsSummary: { $bind: "/states/evaluate_impl_review/output/findingsSummary" }
+    instructions: |
+      Run an owning-session moderated Society-of-Thought implementation review against the exact `baseSha..headSha` diff in `repoPath`:
+      1. On the owning host (where Loadmaster is installed), call `loadmaster_review_playbooks` (`compose_panel` with `phase: "impl"`, `models: reviewModels`, `requestedAddOns: implAddOnSpecialists`, plus risk-selected add-ons; never exceed 10) and `get_playbook` for each assigned specialist ID (`shared-protocol` and `type-driven-development` are automatically inlined in `assembledBrief` and are not standalone specialist IDs).
+      2. Launch or reuse persistent read-only reviewers (non-Anthropic `reviewModels`, `reasoningEffort: reviewReasoningEffort`, standard context). Send each new or replacement reviewer the full `assembledBrief` inline together with pinned scope/plan artifacts (or inline/accessible snapshots), target-host repository coordinates (`repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`), and expected Toulmin evidence format — reviewers must NOT depend on Loadmaster, local skills, local Marginal, or the owner's filesystem. If required context is unavailable on a reviewer's host, report the panel incomplete. Record every reviewer's stable `reviewerId` in `reviewerRoster`, keep healthy reviewers alive across remediation/re-verification passes within this phase, and replace a failed reviewer at most once (`replacedCount <= 1`).
+      3. Inspect the actual diff (`git diff baseSha..headSha`), run targeted cross-examination ONLY on contested findings (max 3 global rounds, max 2 follow-ups per thread), and independently verify every claim. Store individual per-specialist written reports and debate notes in run/phase/pass-scoped internal working storage — NEVER put raw specialist reports or agent transcripts into human-facing docs, gate summaries, or external posts.
+      4. Write/update the `Implementation Review` section (`artifactPlacement.slots.implReview`, reusing `pinnedSharedDocRef` or `priorPinnedSharedDocRef` when in the primary shared document) with synthesized numbered finding cards, fixed/open/deferred log, dissent, and test evidence. Retain prior round dispositions and user edits without invalidating approved scope/plan versions. Verify the saved `findingsReportRef` before completing (if explicit `"marginal"` from remote, relay via local coordinator or block — never silently switch to Markdown). Retire reviewers cleanly (without destructive deletion) only after the phase exits.
+    outputSchema:
+      $ref: "#/schemas/CodeReviewOutput"
+    transitions:
+      reviewed: evaluate_impl_review
+      failure: failed
+
+  evaluate_impl_review:
+    type: action
+    title: Evaluate Implementation Review Verdict
+    description: Enforces mandatory 6-core roster, required add-ons, configured non-Anthropic pool, reviewer roster bounds, full 40-char base/head SHA pinning, report placement identity, incomplete-panel never-clean, and engine-owned 5-review / 4-remediation caps.
+    action: review.evaluate_verdict
+    with:
+      phase: impl
+      remediateOn: { $bind: "/inputs/remediateOn" }
+      configuredModels: { $bind: "/states/intake/output/reviewModels" }
+      requiredAddOns: { $bind: "/states/intake/output/implAddOnSpecialists" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
+      priorPinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
+      resetEpoch: { $bind: "/states/impl_candidate/output/resetEpoch" }
+      assignedSpecialists: { $bind: "/states/impl_moderated_review/output/assignedSpecialists" }
+      completedSpecialists: { $bind: "/states/impl_moderated_review/output/completedSpecialists" }
+      modelsUsed: { $bind: "/states/impl_moderated_review/output/modelsUsed" }
+      reviewerRoster: { $bind: "/states/impl_moderated_review/output/reviewerRoster" }
+      debateRounds: { $bind: "/states/impl_moderated_review/output/debateRounds" }
+      maxThreadFollowups: { $bind: "/states/impl_moderated_review/output/maxThreadFollowups" }
+      expectedBaseSha: { $bind: "/states/impl_candidate/output/baseSha" }
+      reviewedBaseSha: { $bind: "/states/impl_moderated_review/output/reviewedBaseSha" }
+      expectedHeadSha: { $bind: "/states/impl_candidate/output/headSha" }
+      reviewedHeadSha: { $bind: "/states/impl_moderated_review/output/reviewedHeadSha" }
+      mustFixCount: { $bind: "/states/impl_moderated_review/output/mustFixCount" }
+      shouldFixCount: { $bind: "/states/impl_moderated_review/output/shouldFixCount" }
+      unresolvedCount: { $bind: "/states/impl_moderated_review/output/unresolvedCount" }
+      unverifiedCount: { $bind: "/states/impl_moderated_review/output/unverifiedCount" }
+      findingsReportRef: { $bind: "/states/impl_moderated_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/impl_moderated_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/impl_moderated_review/output/dissentSummary" }
+    transitions:
+      clean: impl_approval_proposal
+      remediate: impl_remediation
+      stale_revision: impl_moderated_review
+      incomplete: impl_moderated_review
+      exhausted: impl_review_escalation
+      failure: failed
+
+  impl_remediation:
+    type: session_task
+    title: Remediate Implementation Findings
+    description: Fixes verified code review findings locally, re-runs validation, commits a new headSha, and preserves healthy reviewers for re-verification.
+    stage: { id: code-remediation, label: Code Remediation, order: 10 }
+    with:
+      repoPath: { $bind: "/states/impl_candidate/output/repoPath" }
+      branch: { $bind: "/states/impl_candidate/output/branch" }
+      baseBranch: { $bind: "/states/impl_candidate/output/baseBranch" }
+      baseSha: { $bind: "/states/impl_candidate/output/baseSha" }
+      headSha: { $bind: "/states/impl_candidate/output/headSha" }
+      implementationSummary: { $bind: "/states/impl_candidate/output/implementationSummary" }
+      findingsReportRef: { $bind: "/states/evaluate_impl_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_impl_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_impl_review/output/dissentSummary" }
+      reviewerRoster: { $bind: "/states/evaluate_impl_review/output/reviewerRoster" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Fix every verified blocking finding from `findingsReportRef` (and any `Prior Review Gate Note`), add focused regression tests where invariants warrant them, re-run typecheck/tests/build, commit locally, and return the new full 40-char `baseSha`/`headSha`, updated `testEvidence`, and `proposedActions`. Keep healthy reviewers alive for re-verification.
+    outputSchema:
+      type: object
+      required: [repoPath, branch, baseBranch, baseSha, headSha, implementationSummary, testEvidence, proposedActions]
+      properties:
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        implementationSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+    transitions:
+      remediated: impl_epoch_false
+      failure: failed
+
+  impl_review_escalation:
+    type: checkpoint
+    title: Implementation Review Escalation
+    description: Implementation review exhausted the 5-review / 4-remediation cap with unresolved or unverified findings.
+    humanOnly: true
+    prompt: Implementation review reached its pass cap with unresolved or unverified findings. Reset budget with guidance to continue remediation, or escalate and stop.
+    options:
+      reset_budget_and_remediate: { label: Reset Budget & Remediate, style: primary }
+      abort: { label: Escalate & Stop, style: danger }
+    transitions:
+      reset_budget_and_remediate: impl_escalation_remediate
+      abort: escalated
+
+  impl_escalation_remediate:
+    type: session_task
+    title: Human-Directed Implementation Rework (New Budget Epoch)
+    with:
+      repoPath: { $bind: "/states/impl_candidate/output/repoPath" }
+      branch: { $bind: "/states/impl_candidate/output/branch" }
+      baseBranch: { $bind: "/states/impl_candidate/output/baseBranch" }
+      baseSha: { $bind: "/states/impl_candidate/output/baseSha" }
+      headSha: { $bind: "/states/impl_candidate/output/headSha" }
+      findingsReportRef: { $bind: "/states/evaluate_impl_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_impl_review/output/findingsSummary" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Apply the human escalation guidance in `Prior Review Gate Note`, re-run validation, commit locally, and return the new 40-char `baseSha`/`headSha` for a fresh moderated review epoch.
+    outputSchema:
+      type: object
+      required: [repoPath, branch, baseBranch, baseSha, headSha, implementationSummary, testEvidence, proposedActions]
+      properties:
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        implementationSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+    transitions:
+      remediated: impl_epoch_true
+      failure: failed
+
+  impl_epoch_true:
+    type: action
+    title: Start New Impl Review Epoch
+    action: data.pass
+    with:
+      resetEpoch: true
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      implementationSummary: { $bind: "/input/implementationSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      proposedActions: { $bind: "/input/proposedActions" }
+    transitions:
+      ok: impl_candidate
+      failure: failed
+
+  impl_approval_proposal:
+    type: action
+    title: Assemble Pinned Publication Proposal
+    action: data.pass
+    with:
+      reportDestination: { $bind: "/states/intake/output/reportDestination" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
+      repoPath: { $bind: "/states/impl_candidate/output/repoPath" }
+      branch: { $bind: "/states/impl_candidate/output/branch" }
+      baseBranch: { $bind: "/states/impl_candidate/output/baseBranch" }
+      baseSha: { $bind: "/states/impl_candidate/output/baseSha" }
+      headSha: { $bind: "/states/impl_candidate/output/headSha" }
+      scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
+      scopeArtifactSection: { $bind: "/states/scope_anchor/output/scopeArtifactSection" }
+      planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
+      planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
+      planArtifactSection: { $bind: "/states/plan_candidate/output/planArtifactSection" }
+      implementationSummary: { $bind: "/states/impl_candidate/output/implementationSummary" }
+      testEvidence: { $bind: "/states/impl_candidate/output/testEvidence" }
+      findingsReportRef: { $bind: "/states/evaluate_impl_review/output/findingsReportRef" }
+      findingsReportSection: { $bind: "/states/evaluate_impl_review/output/findingsReportSection" }
+      findingsSummary: { $bind: "/states/evaluate_impl_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_impl_review/output/dissentSummary" }
+      reviewPass: { $bind: "/states/evaluate_impl_review/output/reviewPass" }
+      remediationPass: { $bind: "/states/evaluate_impl_review/output/remediationPass" }
+      proposedActions: { $bind: "/states/impl_candidate/output/proposedActions" }
+      gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
+    transitions:
+      ok: human_impl_review
+      failure: failed
+
+  human_impl_review:
+    type: checkpoint
+    title: Human Implementation & Publication Confirmation
+    description: Mandatory human-only confirmation tied to the exact pinned baseSha, headSha, review synthesis, test evidence, and proposed publication actions.
+    stage: { id: publish-gate, label: Publish Gate, order: 11 }
+    humanOnly: true
+    prompt: Confirm the pinned repository, branch, full base/head SHAs, review synthesis, test evidence, and proposed actions before pushing and opening/adopting the PR.
+    options:
+      approve_publish: { label: Approve & Publish PR, style: primary }
+      revise: { label: Request Changes, style: secondary }
+      abort: { label: Abort Without Publishing, style: danger }
+    transitions:
+      approve_publish: open_or_adopt_pr
+      revise: impl_remediation
+      abort: cancelled
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 5. IDEMPOTENT PR PUBLICATION / ADOPTION & MONITORING SETUP
+  # ───────────────────────────────────────────────────────────────────────────
+  open_or_adopt_pr:
+    type: session_task
+    title: Verify Pinned Revision & Open or Adopt PR
+    description: Verifies live git HEAD/branch/remote baseline against the approved proposal before pushing or idempotently opening/adopting the PR. Routes any drift back to review.
+    stage: { id: publish-pr, label: Publish PR, order: 12 }
+    with:
+      repoPath: { $bind: "/states/impl_approval_proposal/output/repoPath" }
+      branch: { $bind: "/states/impl_approval_proposal/output/branch" }
+      baseBranch: { $bind: "/states/impl_approval_proposal/output/baseBranch" }
+      approvedBaseSha: { $bind: "/states/impl_approval_proposal/output/baseSha" }
+      approvedHeadSha: { $bind: "/states/impl_approval_proposal/output/headSha" }
+      scopeArtifactRef: { $bind: "/states/impl_approval_proposal/output/scopeArtifactRef" }
+      planArtifactRef: { $bind: "/states/impl_approval_proposal/output/planArtifactRef" }
+      implementationSummary: { $bind: "/states/impl_approval_proposal/output/implementationSummary" }
+      testEvidence: { $bind: "/states/impl_approval_proposal/output/testEvidence" }
+      findingsReportRef: { $bind: "/states/impl_approval_proposal/output/findingsReportRef" }
+      proposedActions: { $bind: "/states/impl_approval_proposal/output/proposedActions" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      BEFORE pushing or opening/adopting a PR:
+      1. Verify live `git rev-parse HEAD` equals `approvedHeadSha`, live branch equals `branch`, and merge-base with `baseBranch` equals `approvedBaseSha`.
+      2. If ANY local or remote drift is detected, DO NOT push or publish — immediately complete this stage with `outcome: "drift_detected"` returning the live `repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`, and `driftSummary` (no `prUrl` required before a PR exists) so the drifted diff is recaptured, re-reviewed, and re-approved.
+      3. When verified, push the approved commit and idempotently create or adopt the existing open PR for this branch/base (respecting repository PR templates and app conventions; never auto-merge). Return canonical `prUrl`, `headSha`, `baseSha`, and initial `discussionFingerprint: "baseline"`.
+    outputSchema:
+      type: object
+      required: [repoPath, branch, baseBranch, baseSha, headSha]
+      properties:
+        prUrl: { type: string }
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        discussionFingerprint: { type: string }
+        driftSummary: { type: string }
+    transitions:
+      published: verify_published_pr_context
+      drift_detected: recapture_drifted_impl
+      failure: failed
+
+  verify_published_pr_context:
+    type: decision
+    title: Verify Published PR URL & Cursor
+    cases:
+      - when:
+          - { path: "/input/prUrl", op: truthy }
+          - { path: "/input/discussionFingerprint", op: truthy }
+        outcome: valid
+    defaultOutcome: invalid
+    transitions:
+      valid: pr_context_anchor
+      invalid: failed
+
+  recapture_drifted_impl:
+    type: session_task
+    title: Recapture Drifted Implementation Before Re-Review
+    description: Captures the updated base/head SHAs, fresh test evidence, summary, and publication proposal after publish-time drift so the new diff goes through a fresh pinned review and human approval.
+    stage: { id: impl-fix, label: Recapture Drift, order: 10 }
+    with:
+      repoPath: { $bind: "/states/open_or_adopt_pr/output/repoPath" }
+      branch: { $bind: "/states/open_or_adopt_pr/output/branch" }
+      baseBranch: { $bind: "/states/open_or_adopt_pr/output/baseBranch" }
+      priorApprovedBaseSha: { $bind: "/states/impl_approval_proposal/output/baseSha" }
+      priorApprovedHeadSha: { $bind: "/states/impl_approval_proposal/output/headSha" }
+      observedBaseSha: { $bind: "/states/open_or_adopt_pr/output/baseSha" }
+      observedHeadSha: { $bind: "/states/open_or_adopt_pr/output/headSha" }
+      driftSummary: { $bind: "/states/open_or_adopt_pr/output/driftSummary" }
+      scopeArtifactRef: { $bind: "/states/impl_approval_proposal/output/scopeArtifactRef" }
+      planArtifactRef: { $bind: "/states/impl_approval_proposal/output/planArtifactRef" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
+    instructions: |
+      Publish-time drift was detected before opening or adopting the PR (the live branch/head/base no longer matched the previously approved `priorApprovedBaseSha..priorApprovedHeadSha`).
+      - Inspect the live worktree at `repoPath` (`branch` against `baseBranch`), verify `git status`, capture the exact current full 40-char `baseSha` and `headSha`, re-run validation to collect fresh `testEvidence`, summarize the updated diff in `implementationSummary`, and list the exact `proposedActions` for publication.
+      - Do NOT push or open a PR yet — completing with `outcome: "recaptured"` routes the updated candidate through a fresh pinned moderated code review and fresh human approval gate.
+    outputSchema:
+      type: object
+      required: [repoPath, branch, baseBranch, baseSha, headSha, implementationSummary, testEvidence, proposedActions]
+      properties:
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        implementationSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+    transitions:
+      recaptured: impl_epoch_false
+      failure: failed
+
+  adopt_existing_pr:
+    type: session_task
+    title: Adopt Existing Pull Request
+    description: Inspects an existing PR to pin canonical prUrl, local repoPath/branch/baseBranch, full base/head SHAs, and baseline discussion cursor.
+    stage: { id: adopt-pr, label: Adopt PR, order: 2 }
+    with:
+      prUrl: { $bind: "/states/intake/output/prUrl" }
+      repoPath: { $bind: "/states/intake/output/repoPath" }
+      branch: { $bind: "/states/intake/output/branch" }
+      baseBranch: { $bind: "/states/intake/output/baseBranch" }
+    instructions: |
+      Inspect the existing PR at `prUrl` (read-only), confirm the local worktree/repoPath, branch, baseBranch, and exact full 40-char `baseSha` and `headSha`. Return `discussionFingerprint: "baseline"` (or the verified current fingerprint if seeding from an existing watch).
+    outputSchema:
+      type: object
+      required: [prUrl, repoPath, branch, baseBranch, baseSha, headSha, discussionFingerprint]
+      properties:
+        prUrl: { type: string, minLength: 1 }
+        repoPath: { type: string, minLength: 1 }
+        branch: { type: string, minLength: 1 }
+        baseBranch: { type: string, minLength: 1 }
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        discussionFingerprint: { type: string, minLength: 1 }
+    transitions:
+      adopted: pr_context_anchor
+      failure: failed
+
+  pr_context_anchor:
+    type: action
+    title: Pin PR Context
+    action: data.pass
+    with:
+      prUrl: { $bind: "/input/prUrl" }
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      discussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      effectiveMonitoringMode: { $bind: "/states/intake/output/monitoringMode" }
+      lastHandledEventId: ""
+    transitions:
+      ok: pr_watch_mode_anchor
+      failure: failed
+
+  pr_watch_mode_anchor:
+    type: action
+    title: Track Effective Monitoring Mode
+    action: data.pass
+    with:
+      effectiveMonitoringMode: { $bind: "/input/effectiveMonitoringMode" }
+      prUrl: { $bind: "/states/pr_context_anchor/output/prUrl" }
+      headSha: { $bind: "/input/headSha" }
+      discussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      lastHandledEventId: { $bind: "/input/lastHandledEventId" }
+    transitions:
+      ok: choose_monitoring_mode
+      failure: failed
+
+  choose_monitoring_mode:
+    type: decision
+    title: Select Monitoring Mode
+    cases:
+      - when: { path: "/states/pr_watch_mode_anchor/output/effectiveMonitoringMode", op: eq, value: "portfolio" }
+        outcome: portfolio
+    defaultOutcome: standalone
+    transitions:
+      standalone: standalone_cursor_init
+      portfolio: check_portfolio_registered
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 6A. STANDALONE PR MONITORING (default, 30-min cadence, zero-LLM quiet polls)
+  # ───────────────────────────────────────────────────────────────────────────
+  standalone_cursor_init:
+    type: action
+    title: Seed Standalone Poll Cursor
+    action: data.pass
+    with:
+      headSha: { $bind: "/states/pr_watch_mode_anchor/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_watch_mode_anchor/output/discussionFingerprint" }
+      pollImmediately: true
+    transitions:
+      ok: standalone_cursor_anchor
+      failure: failed
+
+  standalone_cursor_after_unchanged:
+    type: action
+    title: Persist Successful Standalone Cursor
+    action: data.pass
+    with:
+      headSha: { $bind: "/states/poll_pr_standalone/output/headSha" }
+      discussionFingerprint: { $bind: "/states/poll_pr_standalone/output/discussionFingerprint" }
+      pollImmediately: false
+    transitions:
+      ok: standalone_cursor_anchor
+      failure: failed
+
+  standalone_cursor_anchor:
+    type: action
+    title: Pin Standalone PR Cursor
+    description: Durable cursor anchor updated only on initial handoff or successful unchanged polls; failed poll retries bypass this state so the last successful cursor pair is never overwritten by an error payload.
+    action: data.pass
+    with:
+      headSha: { $bind: "/input/headSha" }
+      discussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      pollImmediately: { $bind: "/input/pollImmediately" }
+    transitions:
+      ok: standalone_cursor_router
+      failure: failed
+
+  standalone_cursor_router:
+    type: decision
+    title: Poll Now or Wait
+    cases:
+      - when: { path: "/states/standalone_cursor_anchor/output/pollImmediately", op: eq, value: true }
+        outcome: poll_now
+    defaultOutcome: wait
+    transitions:
+      poll_now: poll_pr_standalone
+      wait: wait_for_pr_poll
+
+  poll_pr_standalone:
+    type: action
+    title: Poll PR (Standalone)
+    description: Read-only GitHub/GHE poll comparing headSha and paginated discussionFingerprint. Quiet first baseline captures real cursor; unchanged polls use zero LLM turns; transient failures preserve the prior successful cursor.
+    stage: { id: watch-pr, label: Watch PR, order: 13 }
+    action: github.pull_request.poll
+    with:
+      prUrl: { $bind: "/states/pr_context_anchor/output/prUrl" }
+      cursorHeadSha: { $bind: "/states/standalone_cursor_anchor/output/headSha" }
+      cursorFingerprint: { $bind: "/states/standalone_cursor_anchor/output/discussionFingerprint" }
+    transitions:
+      unchanged: standalone_cursor_after_unchanged
+      updated: standalone_event_anchor
+      closed: pr_closed
+      failure: wait_for_pr_poll
+
+  wait_for_pr_poll:
+    type: wait
+    title: Wait Until Next Standalone Poll
+    minutes: { $bind: "/states/intake/output/prWatchPollMinutes" }
+    transitions:
+      elapsed: poll_pr_standalone
+      schedule_stopped: stopped
+
+  standalone_event_anchor:
+    type: action
+    title: Capture Standalone PR Event
+    action: data.pass
+    with:
+      prUrl: { $bind: "/states/poll_pr_standalone/output/prUrl" }
+      headSha: { $bind: "/states/poll_pr_standalone/output/headSha" }
+      discussionFingerprint: { $bind: "/states/poll_pr_standalone/output/discussionFingerprint" }
+      deltaSummary: { $bind: "/states/poll_pr_standalone/output/deltaSummary" }
+      eventId:
+        $template: "standalone:{{states.poll_pr_standalone.output.prNumber}}:{{states.poll_pr_standalone.output.headSha}}:{{states.poll_pr_standalone.output.discussionFingerprint}}"
+      ownerSessionId: "self"
+      effectiveMonitoringMode: "standalone"
+    transitions:
+      ok: pr_event_anchor
+      failure: failed
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 6B. OPT-IN PORTFOLIO COORDINATOR MONITORING (explicit relay + sticky fallback)
+  # ───────────────────────────────────────────────────────────────────────────
+  check_portfolio_registered:
+    type: decision
+    title: Check Portfolio Registration
+    cases:
+      - when: { path: "/states/register_portfolio_watch/output/confirmedCoordinatorSessionId", op: exists }
+        outcome: registered
+    defaultOutcome: need_registration
+    transitions:
+      registered: portfolio_watch_wait
+      need_registration: register_portfolio_watch
+
+  register_portfolio_watch:
+    type: session_task
+    title: Register PR with Portfolio Coordinator
+    description: Relays add-target registration with current cursor and designated owner session ID to the configured portfolio coordinator; falls back cleanly to standalone if unavailable.
+    stage: { id: portfolio-setup, label: Portfolio Setup, order: 13 }
+    with:
+      prUrl: { $bind: "/states/pr_context_anchor/output/prUrl" }
+      headSha: { $bind: "/states/pr_watch_mode_anchor/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_watch_mode_anchor/output/discussionFingerprint" }
+      portfolioCoordinatorSessionId: { $bind: "/states/intake/output/portfolioCoordinatorSessionId" }
+      portfolioRunId: { $bind: "/states/intake/output/portfolioRunId" }
+    instructions: |
+      Relay registration of `prUrl` (seeded with `headSha` and `discussionFingerprint`, and this owning session as the designated owner) to `portfolioCoordinatorSessionId` (using `portfolioRunId` if provided) so there is no duplicate watch.
+      - If confirmed, complete with `outcome: "registered"` and the confirmed coordinator/run/owner IDs and cursor.
+      - If the portfolio coordinator is unavailable or declines, complete with `outcome: "fallback_standalone"` so this run switches permanently to standalone monitoring.
+    outputSchema:
+      type: object
+      required: [prUrl, headSha, discussionFingerprint]
+      properties:
+        prUrl: { type: string, minLength: 1 }
+        headSha: { type: string }
+        discussionFingerprint: { type: string, minLength: 1 }
+        confirmedCoordinatorSessionId: { type: string }
+        confirmedPortfolioRunId: { type: string }
+        confirmedOwnerSessionId: { type: string }
+    transitions:
+      registered: portfolio_watch_wait
+      fallback_standalone: fallback_to_standalone_anchor
+      failure: fallback_to_standalone_anchor
+
+  fallback_to_standalone_anchor:
+    type: action
+    title: Switch Permanently to Standalone Monitoring
+    action: data.pass
+    with:
+      effectiveMonitoringMode: "standalone"
+      headSha: { $bind: "/states/pr_watch_mode_anchor/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_watch_mode_anchor/output/discussionFingerprint" }
+      lastHandledEventId: { $bind: "/states/pr_watch_mode_anchor/output/lastHandledEventId" }
+    transitions:
+      ok: pr_watch_mode_anchor
+      failure: failed
+
+  portfolio_watch_wait:
+    type: session_task
+    title: Await Portfolio Coordinator PR Wake
+    description: Parks quietly until the confirmed portfolio coordinator relays a verified change or closure event for this PR and owner.
+    stage: { id: watch-pr-portfolio, label: Watch PR (Portfolio), order: 13 }
+    with:
+      prUrl: { $bind: "/states/pr_context_anchor/output/prUrl" }
+      headSha: { $bind: "/states/pr_watch_mode_anchor/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_watch_mode_anchor/output/discussionFingerprint" }
+      confirmedCoordinatorSessionId: { $bind: "/states/register_portfolio_watch/output/confirmedCoordinatorSessionId" }
+      confirmedPortfolioRunId: { $bind: "/states/register_portfolio_watch/output/confirmedPortfolioRunId" }
+      confirmedOwnerSessionId: { $bind: "/states/register_portfolio_watch/output/confirmedOwnerSessionId" }
+      lastHandledEventId: { $bind: "/states/pr_watch_mode_anchor/output/lastHandledEventId" }
+    instructions: |
+      Wait for a verified wake forwarded by `confirmedCoordinatorSessionId` for `prUrl` and `confirmedOwnerSessionId` with a new `eventId` distinct from `lastHandledEventId`.
+      - On a new PR change, complete with `outcome: "event"` and the verified `prUrl`, `eventId`, `ownerSessionId`, `headSha`, `discussionFingerprint`, and `deltaSummary`.
+      - When the PR is merged or closed, complete with `outcome: "closed"`.
+      - If portfolio monitoring is discontinued, complete with `outcome: "fallback_standalone"`.
+    outputSchema:
+      type: object
+      required: [prUrl, eventId, ownerSessionId, headSha, discussionFingerprint]
+      properties:
+        prUrl: { type: string, minLength: 1 }
+        eventId: { type: string, minLength: 1 }
+        ownerSessionId: { type: string, minLength: 1 }
+        headSha: { type: string }
+        discussionFingerprint: { type: string, minLength: 1 }
+        deltaSummary: { type: string }
+        closeReason: { type: string }
+    transitions:
+      event: verify_portfolio_event
+      closed: pr_closed
+      fallback_standalone: fallback_to_standalone_anchor
+      failure: fallback_to_standalone_anchor
+
+  verify_portfolio_event:
+    type: action
+    title: Verify Portfolio Event Pinning & Dedup
+    action: lifecycle.verify_portfolio_event
+    with:
+      prUrl: { $bind: "/states/portfolio_watch_wait/output/prUrl" }
+      expectedPrUrl: { $bind: "/states/pr_context_anchor/output/prUrl" }
+      ownerSessionId: { $bind: "/states/portfolio_watch_wait/output/ownerSessionId" }
+      expectedOwnerSessionId: { $bind: "/states/register_portfolio_watch/output/confirmedOwnerSessionId" }
+      eventId: { $bind: "/states/portfolio_watch_wait/output/eventId" }
+      lastHandledEventId: { $bind: "/states/pr_watch_mode_anchor/output/lastHandledEventId" }
+    transitions:
+      accepted: portfolio_event_anchor
+      ignore: portfolio_watch_wait
+
+  portfolio_event_anchor:
+    type: action
+    title: Capture Portfolio PR Event
+    action: data.pass
+    with:
+      prUrl: { $bind: "/states/portfolio_watch_wait/output/prUrl" }
+      headSha: { $bind: "/states/portfolio_watch_wait/output/headSha" }
+      discussionFingerprint: { $bind: "/states/portfolio_watch_wait/output/discussionFingerprint" }
+      deltaSummary: { $bind: "/states/portfolio_watch_wait/output/deltaSummary" }
+      eventId: { $bind: "/states/portfolio_watch_wait/output/eventId" }
+      ownerSessionId: { $bind: "/states/portfolio_watch_wait/output/ownerSessionId" }
+      effectiveMonitoringMode: "portfolio"
+    transitions:
+      ok: pr_event_anchor
+      failure: failed
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 7. ACTIVE PR FEEDBACK TRIAGE, TARGETED REVIEW & HUMAN-CONFIRMED PUBLISH
+  # ───────────────────────────────────────────────────────────────────────────
+  pr_event_anchor:
+    type: action
+    title: Pin PR Feedback Event Batch
+    action: data.pass
+    with:
+      prUrl: { $bind: "/input/prUrl" }
+      headSha: { $bind: "/input/headSha" }
+      discussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      deltaSummary: { $bind: "/input/deltaSummary" }
+      eventId: { $bind: "/input/eventId" }
+      ownerSessionId: { $bind: "/input/ownerSessionId" }
+      effectiveMonitoringMode: { $bind: "/input/effectiveMonitoringMode" }
+    transitions:
+      ok: pr_batch_review_reset
+      failure: failed
+
+  pr_batch_review_reset:
+    type: action
+    title: Reset Batch-Scoped PR Review Context
+    description: Clears prior-batch findings and reviewer roster when a new distinct PR feedback batch begins while leaving shared document history intact.
+    action: data.pass
+    with:
+      nextStep: "triage"
+      findingsReportRef: null
+      findingsSummary: null
+      dissentSummary: null
+      reviewerRoster: []
+    transitions:
+      ok: pr_batch_review_state
+      failure: failed
+
+  pr_batch_review_capture_remediate:
+    type: action
+    title: Capture Current Batch Review Findings for Remediation
+    action: data.pass
+    with:
+      nextStep: "remediate"
+      findingsReportRef: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_pr_feedback_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_pr_feedback_review/output/dissentSummary" }
+      reviewerRoster: { $bind: "/states/evaluate_pr_feedback_review/output/reviewerRoster" }
+    transitions:
+      ok: pr_batch_review_state
+      failure: failed
+
+  pr_batch_review_capture_review:
+    type: action
+    title: Capture Current Batch Review Context for Re-Review
+    action: data.pass
+    with:
+      nextStep: "review"
+      findingsReportRef: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_pr_feedback_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_pr_feedback_review/output/dissentSummary" }
+      reviewerRoster: { $bind: "/states/evaluate_pr_feedback_review/output/reviewerRoster" }
+    transitions:
+      ok: pr_batch_review_state
+      failure: failed
+
+  pr_batch_review_capture_escalate:
+    type: action
+    title: Capture Current Batch Review Findings for Escalation
+    action: data.pass
+    with:
+      nextStep: "escalate"
+      findingsReportRef: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/evaluate_pr_feedback_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/evaluate_pr_feedback_review/output/dissentSummary" }
+      reviewerRoster: { $bind: "/states/evaluate_pr_feedback_review/output/reviewerRoster" }
+    transitions:
+      ok: pr_batch_review_state
+      failure: failed
+
+  pr_batch_review_state:
+    type: action
+    title: Pin Current PR Batch Review State
+    action: data.pass
+    with:
+      nextStep: { $bind: "/input/nextStep" }
+      findingsReportRef: { $bind: "/input/findingsReportRef" }
+      findingsSummary: { $bind: "/input/findingsSummary" }
+      dissentSummary: { $bind: "/input/dissentSummary" }
+      reviewerRoster: { $bind: "/input/reviewerRoster" }
+    transitions:
+      ok: pr_batch_review_router
+      failure: failed
+
+  pr_batch_review_router:
+    type: decision
+    title: Route Batch Review Context
+    cases:
+      - when: { path: "/states/pr_batch_review_state/output/nextStep", op: eq, value: "remediate" }
+        outcome: remediate
+      - when: { path: "/states/pr_batch_review_state/output/nextStep", op: eq, value: "review" }
+        outcome: review
+      - when: { path: "/states/pr_batch_review_state/output/nextStep", op: eq, value: "escalate" }
+        outcome: escalate
+    defaultOutcome: triage
+    transitions:
+      triage: triage_pr_feedback
+      remediate: pr_feedback_remediation
+      review: pr_feedback_moderated_review
+      escalate: pr_feedback_escalation
+
+  triage_pr_feedback:
+    type: session_task
+    title: Triage PR Feedback Event
+    description: Owning session inspects the live PR diff/comments/CI and classifies the batch as noise, reply_only, needs_fix, externally_blocked, or closed.
+    stage: { id: triage-feedback, label: Triage Feedback, order: 14 }
+    with:
+      prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_context_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_context_anchor/output/baseBranch" }
+      baseSha: { $bind: "/states/pr_context_anchor/output/baseSha" }
+      headSha: { $bind: "/states/pr_event_anchor/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_event_anchor/output/discussionFingerprint" }
+      eventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      deltaSummary: { $bind: "/states/pr_event_anchor/output/deltaSummary" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Inspect the new PR comments, reviews, threads, or CI signals for `eventId` (read-only; do NOT post replies or push commits yet):
+      - `noise`: bot chatter or non-actionable update -> return quietly to watch.
+      - `reply_only`: no code change required -> draft exact anchored `proposedReplies` (`threadId`, optional `commentId`, `body`) and `proposedActions` for human confirmation.
+      - `needs_fix`: legitimate code/test fix required -> return `feedbackSummary` and `actionPlan` for local remediation + moderated review.
+      - `externally_blocked`: requires external decision/credentials/permissions -> surface to human escalation checkpoint.
+      - `closed`: PR was merged or closed.
+    outputSchema:
+      type: object
+      required: [feedbackSummary, headSha, discussionFingerprint]
+      properties:
+        feedbackSummary: { type: string, minLength: 1 }
+        actionPlan: { type: string }
+        baseSha: { type: string }
+        headSha: { type: string, minLength: 1 }
+        discussionFingerprint: { type: string, minLength: 1 }
+        proposedActions: { type: array, items: { type: string } }
+        proposedReplies:
+          type: array
+          items: { $ref: "#/schemas/ProposedReply" }
+    transitions:
+      noise: return_to_watch_unchanged
+      reply_only: reply_only_anchor
+      needs_fix: pr_feedback_remediation
+      externally_blocked: human_pr_escalation
+      closed: pr_closed
+      failure: failed
+
+  reply_only_anchor:
+    type: action
+    title: Prepare Reply-Only Update Proposal
+    action: data.pass
+    with:
+      updateKind: "reply_only"
+      prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_context_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_context_anchor/output/baseBranch" }
+      baseSha: { $bind: "/states/triage_pr_feedback/output/baseSha" }
+      expectedRemoteHeadSha: { $bind: "/states/pr_event_anchor/output/headSha" }
+      headSha: { $bind: "/states/triage_pr_feedback/output/headSha" }
+      discussionFingerprint: { $bind: "/states/triage_pr_feedback/output/discussionFingerprint" }
+      eventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      fixSummary: { $bind: "/states/triage_pr_feedback/output/feedbackSummary" }
+      testEvidence: "No code changes (reply-only update)."
+      findingsReportRef: ""
+      findingsSummary: ""
+      proposedActions: { $bind: "/states/triage_pr_feedback/output/proposedActions" }
+      proposedReplies: { $bind: "/states/triage_pr_feedback/output/proposedReplies" }
+    transitions:
+      ok: pr_update_anchor
+      failure: failed
+
+  pr_feedback_remediation:
+    type: session_task
+    title: Remediate PR Feedback Locally
+    description: Applies local code/test fixes for the current PR feedback batch, validates, commits a new 40-char headSha, and drafts anchored PR replies.
+    stage: { id: pr-fix, label: PR Fix, order: 15 }
+    with:
+      prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_context_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_context_anchor/output/baseBranch" }
+      baseSha: { $bind: "/states/pr_context_anchor/output/baseSha" }
+      headSha: { $bind: "/states/pr_event_anchor/output/headSha" }
+      eventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      feedbackSummary: { $bind: "/states/triage_pr_feedback/output/feedbackSummary" }
+      actionPlan: { $bind: "/states/triage_pr_feedback/output/actionPlan" }
+      priorFindingsReportRef: { $bind: "/states/pr_batch_review_state/output/findingsReportRef" }
+      priorFindingsSummary: { $bind: "/states/pr_batch_review_state/output/findingsSummary" }
+      priorReviewRoster: { $bind: "/states/pr_batch_review_state/output/reviewerRoster" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Implement the local fix for `eventId`, run validation to capture `testEvidence`, commit locally (do NOT push or post replies yet), draft exact anchored `proposedReplies` and `proposedActions`, and return full 40-char `baseSha` and `headSha`.
+    outputSchema:
+      type: object
+      required: [baseSha, headSha, fixSummary, testEvidence, proposedActions, proposedReplies]
+      properties:
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        fixSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+        proposedReplies:
+          type: array
+          items: { $ref: "#/schemas/ProposedReply" }
+    transitions:
+      fixed: pr_feedback_epoch_false
+      failure: failed
+
+  pr_feedback_epoch_false:
+    type: action
+    title: Keep PR-Fix Review Epoch
+    action: data.pass
+    with:
+      resetEpoch: false
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      fixSummary: { $bind: "/input/fixSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      proposedActions: { $bind: "/input/proposedActions" }
+      proposedReplies: { $bind: "/input/proposedReplies" }
+    transitions:
+      ok: pr_feedback_candidate
+      failure: failed
+
+  pr_feedback_candidate:
+    type: action
+    title: Pin PR-Fix Candidate
+    action: data.pass
+    with:
+      resetEpoch: { $bind: "/input/resetEpoch" }
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      fixSummary: { $bind: "/input/fixSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      proposedActions: { $bind: "/input/proposedActions" }
+      proposedReplies: { $bind: "/input/proposedReplies" }
+    transitions:
+      ok: pr_feedback_moderated_review
+      failure: failed
+
+  pr_feedback_moderated_review:
+    type: session_task
+    title: Moderated Specialist PR-Fix Review
+    description: Owning session moderates persistent read-only reviewers (6 mandatory core + add-ons <= 10) for the current PR feedback batch pinned to full baseSha..headSha.
+    stage: { id: pr-fix-review, label: PR-Fix Review, order: 16 }
+    with:
+      phase: pr_feedback
+      batchId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_context_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_context_anchor/output/baseBranch" }
+      baseSha: { $bind: "/states/pr_feedback_candidate/output/baseSha" }
+      headSha: { $bind: "/states/pr_feedback_candidate/output/headSha" }
+      feedbackSummary: { $bind: "/states/triage_pr_feedback/output/feedbackSummary" }
+      fixSummary: { $bind: "/states/pr_feedback_candidate/output/fixSummary" }
+      testEvidence: { $bind: "/states/pr_feedback_candidate/output/testEvidence" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
+      priorPinnedSharedDocRef: { $bind: "/states/evaluate_pr_feedback_review/output/pinnedSharedDocRef" }
+      priorBatchFindingsSummary: { $bind: "/states/pr_batch_review_state/output/findingsSummary" }
+      priorBatchReviewRoster: { $bind: "/states/pr_batch_review_state/output/reviewerRoster" }
+      reviewModels: { $bind: "/states/intake/output/reviewModels" }
+      reviewReasoningEffort: { $bind: "/states/intake/output/reviewReasoningEffort" }
+      implAddOnSpecialists: { $bind: "/states/intake/output/implAddOnSpecialists" }
+      remediateOn: { $bind: "/inputs/remediateOn" }
+    instructions: |
+      Run an owning-session moderated review for PR feedback batch `batchId` against the exact `baseSha..headSha` diff:
+      - On the owning host (where Loadmaster is installed), call `loadmaster_review_playbooks` (`compose_panel` with `phase: "pr_feedback"`, `models: reviewModels`, `requestedAddOns: implAddOnSpecialists`) and `get_playbook` for each assigned specialist ID (`shared-protocol` and `type-driven-development` are automatically inlined in `assembledBrief` and are not standalone specialist IDs).
+      - Send each new or replacement reviewer the full `assembledBrief` inline together with relevant pinned artifacts/feedback context (or accessible snapshots), target-host repository coordinates (`repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`), and expected Toulmin evidence format — no dependency on Loadmaster, local skills, local Marginal, or owner filesystem on the reviewer host. If context is unavailable, report incomplete.
+      - Keep healthy persistent read-only reviewers alive across passes within this batch (`replacedCount <= 1`), run bounded debate (max 3 global rounds, max 2 follow-ups per thread), and store per-specialist working reports/debate notes only in run/phase/pass-scoped internal working storage (never in human-facing docs, gate summaries, external posts, or transcripts).
+      - Write/update the `PR Updates & Review` section (`artifactPlacement.slots.prReview`, reusing `pinnedSharedDocRef` or `priorPinnedSharedDocRef` when in the primary shared document) with synthesized numbered cards + fixed/open/deferred log, preserving prior dispositions and user edits, and verify the saved `findingsReportRef` before completing (explicit `"marginal"` from remote must relay via local coordinator or block — never silently switch to Markdown).
+    outputSchema:
+      $ref: "#/schemas/CodeReviewOutput"
+    transitions:
+      reviewed: evaluate_pr_feedback_review
+      failure: failed
+
+  evaluate_pr_feedback_review:
+    type: action
+    title: Evaluate PR-Fix Review Verdict
+    description: Enforces isolated per-batch (batchId) engine-owned pass caps (5 review / 4 remediation), 6-core roster, required add-ons, configured pool, report placement identity, and full 40-char SHA pinning.
+    action: review.evaluate_verdict
+    with:
+      phase: pr_feedback
+      batchId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      remediateOn: { $bind: "/inputs/remediateOn" }
+      configuredModels: { $bind: "/states/intake/output/reviewModels" }
+      requiredAddOns: { $bind: "/states/intake/output/implAddOnSpecialists" }
+      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
+      priorPinnedSharedDocRef: { $bind: "/states/evaluate_pr_feedback_review/output/pinnedSharedDocRef" }
+      resetEpoch: { $bind: "/states/pr_feedback_candidate/output/resetEpoch" }
+      assignedSpecialists: { $bind: "/states/pr_feedback_moderated_review/output/assignedSpecialists" }
+      completedSpecialists: { $bind: "/states/pr_feedback_moderated_review/output/completedSpecialists" }
+      modelsUsed: { $bind: "/states/pr_feedback_moderated_review/output/modelsUsed" }
+      reviewerRoster: { $bind: "/states/pr_feedback_moderated_review/output/reviewerRoster" }
+      debateRounds: { $bind: "/states/pr_feedback_moderated_review/output/debateRounds" }
+      maxThreadFollowups: { $bind: "/states/pr_feedback_moderated_review/output/maxThreadFollowups" }
+      expectedBaseSha: { $bind: "/states/pr_feedback_candidate/output/baseSha" }
+      reviewedBaseSha: { $bind: "/states/pr_feedback_moderated_review/output/reviewedBaseSha" }
+      expectedHeadSha: { $bind: "/states/pr_feedback_candidate/output/headSha" }
+      reviewedHeadSha: { $bind: "/states/pr_feedback_moderated_review/output/reviewedHeadSha" }
+      mustFixCount: { $bind: "/states/pr_feedback_moderated_review/output/mustFixCount" }
+      shouldFixCount: { $bind: "/states/pr_feedback_moderated_review/output/shouldFixCount" }
+      unresolvedCount: { $bind: "/states/pr_feedback_moderated_review/output/unresolvedCount" }
+      unverifiedCount: { $bind: "/states/pr_feedback_moderated_review/output/unverifiedCount" }
+      findingsReportRef: { $bind: "/states/pr_feedback_moderated_review/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/pr_feedback_moderated_review/output/findingsSummary" }
+      dissentSummary: { $bind: "/states/pr_feedback_moderated_review/output/dissentSummary" }
+    transitions:
+      clean: fix_publish_anchor
+      remediate: pr_batch_review_capture_remediate
+      stale_revision: pr_batch_review_capture_review
+      incomplete: pr_batch_review_capture_review
+      exhausted: pr_batch_review_capture_escalate
+      failure: failed
+
+  pr_feedback_escalation:
+    type: checkpoint
+    title: PR-Fix Review Escalation
+    description: PR feedback batch exhausted the 5-review / 4-remediation cap with unresolved or unverified findings.
+    humanOnly: true
+    prompt: PR-fix review reached its pass cap for this feedback batch. Reset budget with guidance to continue remediation, return to watch without publishing, or escalate and stop.
+    options:
+      reset_budget_and_remediate: { label: Reset Budget & Remediate, style: primary }
+      return_to_watch: { label: Return to Watch, style: secondary }
+      abort: { label: Escalate & Stop, style: danger }
+    transitions:
+      reset_budget_and_remediate: pr_feedback_escalation_remediate
+      return_to_watch: return_to_watch_unchanged
+      abort: escalated
+
+  pr_feedback_escalation_remediate:
+    type: session_task
+    title: Human-Directed PR-Fix Rework (New Budget Epoch)
+    with:
+      prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_context_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_context_anchor/output/baseBranch" }
+      baseSha: { $bind: "/states/pr_feedback_candidate/output/baseSha" }
+      headSha: { $bind: "/states/pr_feedback_candidate/output/headSha" }
+      eventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      findingsReportRef: { $bind: "/states/pr_batch_review_state/output/findingsReportRef" }
+      findingsSummary: { $bind: "/states/pr_batch_review_state/output/findingsSummary" }
+      priorReviewRoster: { $bind: "/states/pr_batch_review_state/output/reviewerRoster" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      Apply the human escalation guidance in `Prior Review Gate Note`, re-run validation, commit locally, and return the new full 40-char `baseSha`/`headSha` for a fresh moderated review epoch on this feedback batch.
+    outputSchema:
+      type: object
+      required: [baseSha, headSha, fixSummary, testEvidence, proposedActions, proposedReplies]
+      properties:
+        baseSha: { $ref: "#/schemas/FullSha" }
+        headSha: { $ref: "#/schemas/FullSha" }
+        fixSummary: { type: string, minLength: 1 }
+        testEvidence: { type: string, minLength: 1 }
+        proposedActions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+        proposedReplies:
+          type: array
+          items: { $ref: "#/schemas/ProposedReply" }
+    transitions:
+      fixed: pr_feedback_epoch_true
+      failure: failed
+
+  pr_feedback_epoch_true:
+    type: action
+    title: Start New PR-Fix Review Epoch
+    action: data.pass
+    with:
+      resetEpoch: true
+      baseSha: { $bind: "/input/baseSha" }
+      headSha: { $bind: "/input/headSha" }
+      fixSummary: { $bind: "/input/fixSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      proposedActions: { $bind: "/input/proposedActions" }
+      proposedReplies: { $bind: "/input/proposedReplies" }
+    transitions:
+      ok: pr_feedback_candidate
+      failure: failed
+
+  fix_publish_anchor:
+    type: action
+    title: Prepare Reviewed Fix Update Proposal
+    action: data.pass
+    with:
+      updateKind: "needs_fix"
+      reportDestination: { $bind: "/states/intake/output/reportDestination" }
+      pinnedSharedDocRef: { $bind: "/states/evaluate_pr_feedback_review/output/pinnedSharedDocRef" }
+      prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_context_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_context_anchor/output/baseBranch" }
+      baseSha: { $bind: "/states/pr_feedback_candidate/output/baseSha" }
+      expectedRemoteHeadSha: { $bind: "/states/pr_event_anchor/output/headSha" }
+      headSha: { $bind: "/states/pr_feedback_candidate/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_event_anchor/output/discussionFingerprint" }
+      eventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+      fixSummary: { $bind: "/states/pr_feedback_candidate/output/fixSummary" }
+      testEvidence: { $bind: "/states/pr_feedback_candidate/output/testEvidence" }
+      findingsReportRef: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportRef" }
+      findingsReportSection: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportSection" }
+      findingsSummary: { $bind: "/states/evaluate_pr_feedback_review/output/findingsSummary" }
+      proposedActions: { $bind: "/states/pr_feedback_candidate/output/proposedActions" }
+      proposedReplies: { $bind: "/states/pr_feedback_candidate/output/proposedReplies" }
+    transitions:
+      ok: pr_update_anchor
+      failure: failed
+
+  pr_update_anchor:
+    type: action
+    title: Pin Immutable PR Update Proposal
+    action: data.pass
+    with:
+      updateKind: { $bind: "/input/updateKind" }
+      reportDestination: { $bind: "/input/reportDestination" }
+      pinnedSharedDocRef: { $bind: "/input/pinnedSharedDocRef" }
+      prUrl: { $bind: "/input/prUrl" }
+      repoPath: { $bind: "/input/repoPath" }
+      branch: { $bind: "/input/branch" }
+      baseBranch: { $bind: "/input/baseBranch" }
+      baseSha: { $bind: "/input/baseSha" }
+      expectedRemoteHeadSha: { $bind: "/input/expectedRemoteHeadSha" }
+      headSha: { $bind: "/input/headSha" }
+      discussionFingerprint: { $bind: "/input/discussionFingerprint" }
+      eventId: { $bind: "/input/eventId" }
+      fixSummary: { $bind: "/input/fixSummary" }
+      testEvidence: { $bind: "/input/testEvidence" }
+      findingsReportRef: { $bind: "/input/findingsReportRef" }
+      findingsReportSection: { $bind: "/input/findingsReportSection" }
+      findingsSummary: { $bind: "/input/findingsSummary" }
+      proposedActions: { $bind: "/input/proposedActions" }
+      proposedReplies: { $bind: "/input/proposedReplies" }
+    transitions:
+      ok: human_pr_update_approval
+      failure: failed
+
+  human_pr_update_approval:
+    type: checkpoint
+    title: Human PR Update & Reply Confirmation
+    description: Mandatory human-only confirmation tied to the exact pinned PR URL, full base/head SHAs, review synthesis, test evidence, proposed actions, and exact anchored reply bodies.
+    stage: { id: pr-update-gate, label: PR Update Gate, order: 17 }
+    humanOnly: true
+    prompt: Confirm the exact pinned PR update actions, full base/head SHAs, and anchored reply bodies before pushing or posting to GitHub.
+    options:
+      approve_update: { label: Approve & Publish Update, style: primary }
+      revise: { label: Revise Proposal, style: secondary }
+      discard: { label: Discard & Resume Watch, style: danger }
+    transitions:
+      approve_update: publish_pr_update
+      revise: route_pr_update_revision
+      discard: return_to_watch_unchanged
+
+  route_pr_update_revision:
+    type: decision
+    title: Route PR Update Revision
+    cases:
+      - when: { path: "/states/pr_update_anchor/output/updateKind", op: eq, value: "reply_only" }
+        outcome: revise_replies
+    defaultOutcome: revise_code
+    transitions:
+      revise_replies: triage_pr_feedback
+      revise_code: pr_feedback_remediation
+
+  publish_pr_update:
+    type: session_task
+    title: Verify Pinned Revision & Publish PR Update
+    description: Verifies live git HEAD/branch and remote PR head/base SHA against the approved proposal before pushing or posting exact approved replies. Routes drift back to triage.
+    stage: { id: publish-update, label: Publish Update, order: 18 }
+    with:
+      updateKind: { $bind: "/states/pr_update_anchor/output/updateKind" }
+      prUrl: { $bind: "/states/pr_update_anchor/output/prUrl" }
+      repoPath: { $bind: "/states/pr_update_anchor/output/repoPath" }
+      branch: { $bind: "/states/pr_update_anchor/output/branch" }
+      baseBranch: { $bind: "/states/pr_update_anchor/output/baseBranch" }
+      approvedBaseSha: { $bind: "/states/pr_update_anchor/output/baseSha" }
+      expectedRemoteHeadSha: { $bind: "/states/pr_update_anchor/output/expectedRemoteHeadSha" }
+      approvedLocalHeadSha: { $bind: "/states/pr_update_anchor/output/headSha" }
+      eventId: { $bind: "/states/pr_update_anchor/output/eventId" }
+      proposedActions: { $bind: "/states/pr_update_anchor/output/proposedActions" }
+      proposedReplies: { $bind: "/states/pr_update_anchor/output/proposedReplies" }
+      checkpointNote: { $bind: "/input/checkpointNote" }
+    instructions: |
+      BEFORE pushing any commit or posting any PR reply, verify live local and remote state separately against `expectedRemoteHeadSha` (the pre-fix remote PR head from triage) and `approvedLocalHeadSha` (the reviewed local commit approved by the human):
+      1. For `updateKind == "needs_fix"`:
+         - Normal push: live local `git rev-parse HEAD` == `approvedLocalHeadSha`, live base/merge-base matches `approvedBaseSha`, AND live remote PR head == `expectedRemoteHeadSha` -> push `approvedLocalHeadSha` and post ONLY the exact approved `proposedReplies`.
+         - Idempotent retry (commit already pushed): live local `git rev-parse HEAD` == `approvedLocalHeadSha` AND live remote PR head == `approvedLocalHeadSha` -> skip re-pushing and idempotently post any unposted approved `proposedReplies`.
+         - Unrelated drift: if live local HEAD != `approvedLocalHeadSha`, OR live remote PR head is NEITHER `expectedRemoteHeadSha` NOR `approvedLocalHeadSha` -> DO NOT push or post; complete with `outcome: "drift_detected"` returning the live `headSha` and `discussionFingerprint`.
+      2. For `updateKind == "reply_only"`:
+         - Verify live remote PR head == `expectedRemoteHeadSha` (no push). If it changed, DO NOT post; complete with `outcome: "drift_detected"`. Otherwise post ONLY the exact approved `proposedReplies`.
+      3. Never auto-merge or post public approval verdicts. Return the refreshed `headSha` and `discussionFingerprint`.
+    outputSchema:
+      type: object
+      required: [headSha, discussionFingerprint]
+      properties:
+        headSha: { type: string, minLength: 1 }
+        discussionFingerprint: { type: string, minLength: 1 }
+    transitions:
+      published: return_to_watch_published
+      drift_detected: pr_drift_event_anchor
+      failure: failed
+
+  pr_drift_event_anchor:
+    type: action
+    title: Re-Anchor PR Batch After Publish Drift
+    action: data.pass
+    with:
+      prUrl: { $bind: "/states/pr_context_anchor/output/prUrl" }
+      headSha: { $bind: "/states/publish_pr_update/output/headSha" }
+      discussionFingerprint: { $bind: "/states/publish_pr_update/output/discussionFingerprint" }
+      deltaSummary: "Pre-publish live git/PR drift detected; re-triaging updated remote state."
+      eventId:
+        $template: "drift:{{states.publish_pr_update.output.headSha}}:{{states.publish_pr_update.output.discussionFingerprint}}"
+      ownerSessionId: { $bind: "/states/pr_event_anchor/output/ownerSessionId" }
+      effectiveMonitoringMode: { $bind: "/states/pr_watch_mode_anchor/output/effectiveMonitoringMode" }
+    transitions:
+      ok: pr_event_anchor
+      failure: failed
+
+  return_to_watch_published:
+    type: action
+    title: Refresh Cursor & Resume Watch
+    action: data.pass
+    with:
+      effectiveMonitoringMode: { $bind: "/states/pr_watch_mode_anchor/output/effectiveMonitoringMode" }
+      headSha: { $bind: "/states/publish_pr_update/output/headSha" }
+      discussionFingerprint: { $bind: "/states/publish_pr_update/output/discussionFingerprint" }
+      lastHandledEventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+    transitions:
+      ok: pr_watch_mode_anchor
+      failure: failed
+
+  return_to_watch_unchanged:
+    type: action
+    title: Record Handled Event & Resume Watch
+    action: data.pass
+    with:
+      effectiveMonitoringMode: { $bind: "/states/pr_watch_mode_anchor/output/effectiveMonitoringMode" }
+      headSha: { $bind: "/states/pr_event_anchor/output/headSha" }
+      discussionFingerprint: { $bind: "/states/pr_event_anchor/output/discussionFingerprint" }
+      lastHandledEventId: { $bind: "/states/pr_event_anchor/output/eventId" }
+    transitions:
+      ok: pr_watch_mode_anchor
+      failure: failed
+
+  human_pr_escalation:
+    type: checkpoint
+    title: Externally Blocked PR Feedback Escalation
+    description: Surfaces externally blocked PR feedback to the human owner without autonomous writes.
+    humanOnly: true
+    prompt: PR feedback is externally blocked and requires human intervention. Resume watching once resolved, re-triage, or stop.
+    options:
+      resume_watch: { label: Resume Watch, style: primary }
+      retriage: { label: Re-Triage Feedback, style: secondary }
+      stop: { label: Stop Lifecycle, style: danger }
+    transitions:
+      resume_watch: return_to_watch_unchanged
+      retriage: triage_pr_feedback
+      stop: escalated
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 8. TERMINAL STATES
+  # ───────────────────────────────────────────────────────────────────────────
+  pr_closed:
+    type: terminal
+    title: PR Merged or Closed
+    status: succeeded
+    summary: Pull request merged or closed; feature lifecycle completed cleanly.
+
+  stopped:
+    type: terminal
+    title: Watch Stopped
+    status: succeeded
+    summary: PR monitoring schedule stopped cleanly by owner.
+
+  cancelled:
+    type: terminal
+    title: Cancelled by Human
+    status: succeeded
+    summary: Workflow cancelled at human review gate without publishing.
+
+  escalated:
+    type: terminal
+    title: Escalated to Human
+    status: blocked
+    summary: Workflow paused/escalated to human owner after exhausting review/remediation caps or hitting an external blocker.
+
+  failed:
+    type: terminal
+    title: Failed
+    status: failed
+    summary: Dev Feature Lifecycle encountered an unrecoverable validation or execution error.
