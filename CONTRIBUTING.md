@@ -44,8 +44,8 @@ For isolated testing use a temporary `COPILOT_HOME`, leaving personal settings
 and data untouched. This command is not needed for a marketplace install.
 
 Never package a live Copilot data directory. Review the staged diff and notices
-before committing. Loadmaster's own open-source license and copyright header
-remain pending publication review; resolve them before release. Local
+before committing. Loadmaster is licensed under the [MIT License](LICENSE),
+Copyright (c) 2026 Chris Brown. Local
 preparation does not publish the repository or make its marketplace commands
 available.
 

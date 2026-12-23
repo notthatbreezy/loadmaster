@@ -35,7 +35,7 @@ describe("Marketplace data durability", () => {
     const script = put(home, "scripts/stage-release.mjs", fs.readFileSync("scripts/stage-release.mjs", "utf8"));
     for (const file of ["dist/extension.mjs", "dist/action-admin.mjs", "src/actions/contract.ts", "dist/canvas/index.html",
       "docs/how-to/git-branch-watch.md", "docs/reference/custom-actions.md", "workflows/seed.yaml", "playbooks/example.md",
-      "THIRD_PARTY_NOTICES.md"]) put(home, file, "fixture");
+      "THIRD_PARTY_NOTICES.md", "LICENSE"]) put(home, file, "fixture");
     const exampleFiles = ["action.mjs", "manifest.json", "workflow.yaml"];
     for (const file of exampleFiles) put(home, `dist/examples/git-branch/${file}`, "shipped");
     put(home, "dist/examples/git-branch/config.json", "local");
@@ -43,6 +43,7 @@ describe("Marketplace data durability", () => {
     put(home, "dist/examples/local-plugin/action.mjs", "unrelated");
     const stage = (...args: string[]) => execFileSync(process.execPath, [script, ...args], { cwd: home, stdio: "pipe" });
     stage();
+    expect(fs.readFileSync(path.join(home, "extensions", "loadmaster", "LICENSE"), "utf8")).toBe("fixture");
     const examples = path.join(home, "extensions", "loadmaster", "action-examples");
     expect(fs.readdirSync(examples)).toEqual(["git-branch"]);
     expect(fs.readdirSync(path.join(examples, "git-branch")).sort()).toEqual(exampleFiles);

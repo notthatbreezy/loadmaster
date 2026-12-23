@@ -2,7 +2,7 @@
 
 This file lists the third-party runtime packages bundled into Loadmaster's built extension and canvas assets (`extension.mjs` and `canvas/`). Each package's version and license text below was extracted from the installed `node_modules/` tree used to build the bundle.
 
-> Note: This file covers bundled third-party dependencies only. Loadmaster's own license and copyright terms are pending publication review.
+> Note: This file covers bundled third-party dependencies only. Loadmaster is licensed under the MIT License, Copyright (c) 2026 Chris Brown. See LICENSE for the full project license.
 
 ## Summary
 
