@@ -22,6 +22,8 @@ To deliberately restore a seed, restore its YAML from the shipped
 `workflow-seeds/` directory. Preserve the seed manifest with data backups.
 
 Before uninstalling, complete or stop active runs in their owning sessions.
+Update with `copilot plugin update loadmaster@loadmaster`, then restart Copilot
+or reload extensions. To uninstall, run `copilot plugin uninstall loadmaster@loadmaster`.
 Deleting saved data is a separate explicit decision. Keep traces, prompts,
 reports, portfolio URLs, and live data directories out of releases and Git.
 

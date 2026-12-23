@@ -49,8 +49,8 @@ events reach the coordinator but not the intended owner.
 Confirm review models are available in your host and the mandatory/add-on
 specialist roster completed. Check revision pins, report references, and
 review/remediation bounds. Preserve human escalation instead of inventing a
-clean verdict. Explicit Marginal destinations need the integration or a
-handoff; they never silently fall back to Markdown.
+clean verdict. If you requested a specific document or location, check that
+the session can access it.
 
 ## Catalog initialization times out
 

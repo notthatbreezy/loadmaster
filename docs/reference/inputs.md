@@ -77,10 +77,6 @@ Failures are isolated per PR. Unknown readiness never reports ready.
 | `monitoringMode` | `standalone`; optional `portfolio` |
 | `portfolioCoordinatorSessionId` | Required in portfolio mode; optional `portfolioRunId` identifies an active run |
 | `prWatchPollMinutes` | 30; 0.25–1440 |
-| `reportDestination` | `auto`; also `markdown`, `marginal` |
-| `reportFileName` | Optional Markdown filename in the session files area |
-| `marginalDocumentId`, `marginalDocumentTitle` | Optional document identity hints |
-| `artifactDestinations` | Optional overrides for `scope`, `plan`, `planReview`, `implReview`, `prReview` |
 
 Compatibility aliases: `issueUrl` for `issueRef`, `roughIdea` for `brief`, and
 `modelPool` for `reviewModels`.

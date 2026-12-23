@@ -47,9 +47,9 @@ available.
 
 ## Maintain documentation
 
-The README owns installation and the six starter summaries, prompts, and
-diagrams. `scripts/docs-hooks.py` includes it as the site's `starters.md` at build
-time. Do not maintain a separate starter page or commit generated HTML.
+The README owns installation. `scripts/docs-hooks.py` includes it as the site's
+`install.md` at build time. Edit [built-in workflows](docs/starters.md) for
+the six summaries, prompts, and diagrams. Do not commit generated HTML.
 Keep source links valid in GitHub and the generated site.
 
 Organize `docs/` around [Diátaxis](https://diataxis.fr/):
@@ -63,6 +63,8 @@ Keep documentation methodology, generation details, verification logs, staging
 status, publication plans, and contributor housekeeping in this file.
 Reader-facing prose should explain the product and help people use it.
 Preserve prerequisites, support limits, safety, and precise instructions.
+
+Check bundled licenses in [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Preview documentation
 

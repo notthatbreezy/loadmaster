@@ -70,20 +70,24 @@ def check(site):
     readme = (root / "README.md").read_text(encoding="utf-8")
     starters = ["getting-started", "session-wake", "pr-review-watch",
                 "pr-reviewer-watch", "pr-portfolio-watch", "dev-feature-lifecycle"]
-    blocks = re.findall(r"```mermaid\n(.*?)```", readme, re.S)
-    if len(blocks) != 6:
-        errors.append("README must contain six canonical Mermaid diagrams.")
+    source = (root / "docs" / "starters.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```mermaid\n(.*?)```", source, re.S)
+    if len(blocks) != 6 or source.count("```text\n") != 6:
+        errors.append("Built-in workflows must contain six prompts and six diagrams.")
     built = pages.get((site / "starters" / "index.html").resolve())
     if not built or built.mermaid_count != 6:
         errors.append("Site starters page must contain the same six Mermaid diagrams.")
     elif built.diagram_sources != [block.strip() for block in blocks]:
-        errors.append("Site diagram source differs from canonical README.")
+        errors.append("Site diagram source differs from docs/starters.md.")
     built_text = (site / "starters" / "index.html").read_text(encoding="utf-8") if built else ""
     for name in starters:
-        if f"workflows/{name}.yaml" not in readme or f"workflows/{name}.yaml" not in built_text:
+        if f"workflows/{name}.yaml" not in source or f"workflows/{name}.yaml" not in built_text:
             errors.append(f"Missing canonical YAML link for {name}.")
-    if (root / "docs" / "starters.md").exists():
-        errors.append("starters.md must be generated from README, not maintained separately.")
+    install = pages.get(site / "install" / "index.html")
+    if not install or "installation" not in install.ids or (root / "docs" / "install.md").exists():
+        errors.append("Installation must come from README.md.")
+    if "docs/starters.md" not in readme or "```mermaid" in readme:
+        errors.append("Link README to docs/starters.md without duplicating diagrams.")
     index_source = (root / "docs" / "index.md").read_text(encoding="utf-8")
     for reader_page in (root / "docs").rglob("*.md"):
         if reader_page.name != "index.md" and reader_page.relative_to(root / "docs").as_posix() not in index_source:

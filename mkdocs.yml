@@ -16,7 +16,8 @@ theme:
   highlightjs: false
 nav:
   - Home: index.md
-  - Install and starters: starters.md
+  - Install: install.md
+  - Built-in workflows: starters.md
   - Tutorials:
       - Complete your first run: tutorials/first-run.md
   - How-to guides:

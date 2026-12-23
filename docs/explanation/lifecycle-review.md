@@ -4,7 +4,7 @@
 delivery from an issue, rough idea, existing implementation, or existing PR.
 Its launching session coordinates versioned scope and planning, implementation,
 specialist review, human approval, publication, and feedback monitoring.
-The [workflow overview](../../README.md#agent-implementation-lifecycle) shows an
+The [workflow overview](../starters.md#agent-implementation-lifecycle) shows an
 abbreviated default path; the YAML contains alternate entries, remediation,
 escalation, and monitoring branches.
 
@@ -30,7 +30,7 @@ The engine tracks pass ledgers rather than trusting self-reported counters.
 A clean verdict for one revision cannot silently approve a later revision.
 Publication also checks live Git drift against the approved implementation.
 
-Human gates display report destinations, document sections, artifact versions,
+Human gates display the reviewed work, artifact versions,
 SHAs, test evidence, proposed actions, and anchored replies. The user can judge
 the specific proposal before authorizing publication or an update.
 
@@ -42,6 +42,5 @@ routing. Feedback is triaged into replies or remediation; reviewed updates
 return through a human-only publication gate.
 
 `skipGates` can omit only the internal scope and plan gates. It cannot omit
-publication or PR-update confirmation. Choosing report destinations and
-available review models is part of preparing the run; see
-[report setup](../how-to/lifecycle-reports.md) and [starter inputs](../reference/inputs.md).
+publication or PR-update confirmation. See [optional reporting preferences](../how-to/lifecycle-reports.md)
+and [workflow settings](../reference/inputs.md).

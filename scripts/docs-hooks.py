@@ -21,7 +21,7 @@ def on_files(files, config):
         return f"[{label}]({target})"
 
     content = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", site_link, content)
-    files.append(File.generated(config, "starters.md", content=content))
+    files.append(File.generated(config, "install.md", content=content))
     return files
 
 
@@ -34,7 +34,7 @@ def on_page_markdown(markdown, page, config, files):
         path, separator, anchor = target.partition("#")
         resolved = posixpath.normpath(posixpath.join("docs", parent, path))
         if resolved == "README.md":
-            path = posixpath.relpath("starters.md", parent or ".")
+            path = posixpath.relpath("install.md", parent or ".")
         elif resolved.startswith(("src/", "workflows/", "playbooks/")):
             path = f"{config.repo_url}/blob/main/{resolved}"
         else:
