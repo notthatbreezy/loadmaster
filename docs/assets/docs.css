@@ -1,0 +1,53 @@
+/* Read mode: GitHub/Loadmaster neutrals, blue links, and quiet technical wayfinding. */
+:root {
+  --lm-text: #1f2328;
+  --lm-muted: #59636e;
+  --lm-accent: #0969da;
+  --lm-surface: #f6f8fa;
+  --lm-border: #d1d9e0;
+}
+[data-bs-theme="dark"] {
+  --lm-text: #e6edf3;
+  --lm-muted: #b1bac4;
+  --lm-accent: #58a6ff;
+  --lm-surface: #161b22;
+  --lm-border: #30363d;
+}
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--lm-text); line-height: 1.65; }
+body { background-image: none; --bs-link-color: var(--lm-accent); --bs-link-color-rgb: 9, 105, 218; }
+[data-bs-theme="dark"] body { --bs-link-color-rgb: 88, 166, 255; }
+a, .bs-sidebar a { color: var(--lm-accent); text-underline-offset: .18em; }
+main, .col-md-9 { min-width: 0; }
+.col-md-9 { max-width: 76ch; }
+h1 { font-size: 2.25rem; line-height: 1.2; margin-bottom: 1.25rem; }
+h2 { font-size: 1.6rem; margin-top: 2.2rem; margin-bottom: .8rem; }
+h3 { font-size: 1.25rem; margin-top: 1.8rem; }
+pre, code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+pre { padding: 1rem; background: var(--lm-surface); border: 1px solid var(--lm-border); overflow: auto; }
+table { display: block; width: 100%; overflow-x: auto; }
+td, th { min-width: 8rem; }
+img { max-width: 100%; height: auto; }
+img[src$="loadmaster.svg"] { width: 100%; margin: .3rem 0 1.2rem; background: #ffffff; border-radius: .3rem; }
+.navbar { background: #0d1117 !important; border-bottom: 1px solid #30363d; }
+.navbar a { color: #e6edf3 !important; }
+.navbar .dropdown-menu { background: #0d1117; }
+.navbar .dropdown-item:hover, .navbar .dropdown-item:focus { background: #30363d; }
+.bs-sidebar { background: var(--lm-surface); border: 1px solid var(--lm-border); }
+.skip-link { position: fixed; top: -5rem; left: 1rem; padding: .5rem 1rem; background: #0d1117; z-index: 2000; }
+.skip-link:focus { top: .5rem; }
+:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: 3px; }
+.diagram { margin: 1rem 0 1.5rem; }
+.diagram-render { overflow-x: auto; padding: .5rem 0; }
+.diagram-render svg { display: block; max-width: 100%; height: auto; }
+.diagram details { margin-top: .5rem; }
+.diagram summary { cursor: pointer; color: var(--lm-accent); }
+.diagram-error { color: var(--lm-muted); }
+@media (max-width: 767px) {
+  h1 { font-size: 1.9rem; }
+  .col-md-9 { padding-top: .75rem; }
+  pre { font-size: .85rem; }
+  .diagram-render svg { min-width: 32rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}

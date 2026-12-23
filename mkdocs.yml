@@ -1,0 +1,56 @@
+site_name: Loadmaster
+site_description: Reusable Copilot workflows, explained and operated.
+site_url: https://notthatbreezy.github.io/loadmaster/
+repo_url: https://github.com/notthatbreezy/loadmaster
+repo_name: GitHub
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+theme:
+  name: mkdocs
+  custom_dir: docs-theme
+  color_mode: light
+  user_color_mode_toggle: false
+  navigation_depth: 3
+  highlightjs: false
+nav:
+  - Home: index.md
+  - Install and starters: starters.md
+  - Tutorials:
+      - Complete your first run: tutorials/first-run.md
+  - How-to guides:
+      - Watch a pull request: how-to/watch-pr.md
+      - Manage a PR portfolio: how-to/portfolio.md
+      - Choose lifecycle reports: how-to/lifecycle-reports.md
+      - Build and package: how-to/contribute.md
+      - Preview and publish docs: how-to/docs-site.md
+      - Troubleshoot a run: how-to/troubleshoot.md
+  - Explanation:
+      - Execution and session roles: explanation/execution.md
+      - Trust, cost, and limits: explanation/trust.md
+      - Lifecycle review: explanation/lifecycle-review.md
+  - Reference:
+      - Tools and controls: reference/tools.md
+      - Starter inputs: reference/inputs.md
+      - YAML and actions: reference/yaml.md
+      - Storage and configuration: reference/storage.md
+hooks:
+  - scripts/docs-hooks.py
+markdown_extensions:
+  - fenced_code
+  - tables
+  - toc:
+      permalink: true
+extra_css:
+  - assets/docs.css
+extra_javascript:
+  - https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.12.2/mermaid.min.js
+  - assets/diagrams.js
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
