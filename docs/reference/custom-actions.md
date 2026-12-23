@@ -6,28 +6,54 @@ The six bundled workflows run without any action plugins. The optional first-par
 
 ## Local installation and trust
 
-`<home>` means `~/.copilot` or the explicitly selected `COPILOT_HOME`. Mutable files live under `<home>/loadmaster/actions/`, separate from marketplace files, workflow catalogs and workspaces. `<installation>` is the installed Loadmaster directory containing `extension.mjs`. On Windows, use PowerShell paths and quote paths containing spaces. The local administration commands require Node.js 22+; action execution uses the host's Node runtime and needs no npm.
-
-Prepare a plugin directory with `manifest.json`, self-contained `action.mjs`, and optional `config.json`. These are UTF-8 files. Review all three, then run:
+Run the following PowerShell commands on the machine running Copilot. You'll need Node.js 22+ to administer plugins. The host supplies the runtime for approved actions; no npm installation is needed to use them.
 
 ```powershell
-node "<installation>\action-admin.mjs" inspect "<plugin-directory>"
-node "<installation>\action-admin.mjs" install "<plugin-directory>"
-node "<installation>\action-admin.mjs" inspect "<home>\loadmaster\actions\installed\<id>"
-node "<installation>\action-admin.mjs" trust "<id>" "<exact-inspected-sha256>"
+$copilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HOME '.copilot' }
+$actionHome = Join-Path $copilotHome 'loadmaster\actions'
 ```
 
-Installation copies files and clears existing approval. It executes no plugin code. Inspect the installed copy before trusting its exact digest. Reload extensions after approval, then call `loadmaster_guide` to discover the registered action names, schemas, outcomes and identities. These administration operations are local operator commands; Loadmaster exposes no tool or workflow stage for trust elevation.
-
-**Default A: hash-pinned approval.** The SHA-256 digest covers a length-delimited JSON array of the exact manifest, executable and local configuration text. Editing any of these files, including whitespace, requires fresh approval. Updating the marketplace does not replace local action plugins. To update an action, install the new directory, inspect the resulting installed files, approve their new digest and reload. `revoke <id>` removes approval while preserving files and state; `remove <id>` also removes that installed plugin's three-file directory, preserving state. Revoke remains available when installed files are missing or damaged.
-
-**Optional B: trusted user directory.** For developers who deliberately want edits to become eligible on reload:
+For a **marketplace installation**, locate the active plugin's `extensions\loadmaster` directory. If several copies appear, check which Loadmaster extension is enabled in Copilot before selecting a path.
 
 ```powershell
-node "<installation>\action-admin.mjs" directory enable
+Get-ChildItem (Join-Path $copilotHome 'installed-plugins') -Recurse -File -Filter action-admin.mjs |
+  Where-Object { $_.Directory.Name -eq 'loadmaster' } | Select-Object -ExpandProperty DirectoryName
+$installation = Read-Host 'Paste the active Loadmaster directory'
 ```
 
-Place each plugin in `<home>/loadmaster/actions/trusted/<id>/`. All valid plugins there become eligible without individual hash approval. `directory disable` disables this mode. Keep this directory user-only; never point it at a workspace, marketplace tree or shared location. Directory mode is off by default, has one fixed location, and cannot be enabled by YAML. To move an ID between modes, revoke its hash installation first; duplicate action names are rejected.
+For a **ZIP installation**, use `$installation = Join-Path $copilotHome 'extensions\loadmaster'` instead. In either layout, look for `action-admin.mjs` alongside `extension.mjs`. Local plugins, approvals and state live in `$actionHome` and survive marketplace updates.
+
+Prepare a directory with UTF-8 files `manifest.json`, self-contained `action.mjs` and optional `config.json`. Review their contents, then install the plugin. For the [normalizer below](#developer-contract), use `normalizer` as the ID.
+
+```powershell
+$admin = Join-Path $installation 'action-admin.mjs'
+$plugin = Read-Host 'Plugin directory'
+node $admin inspect $plugin
+node $admin install $plugin
+$id = Read-Host 'Plugin ID'
+node $admin inspect (Join-Path $actionHome "installed\$id")
+node $admin trust $id (Read-Host 'Reviewed SHA-256 digest')
+```
+
+Inspection and installation never execute plugin code. Installation clears any previous approval. Compare the installed digest with the one you reviewed before running `trust`. Reload extensions after approval, then call `loadmaster_guide` to see registered actions, schemas, outcomes and diagnostics. Loadmaster exposes no workflow stage or agent tool for granting trust.
+
+### Approve each version (default)
+
+The SHA-256 digest covers the exact manifest, executable and configuration text encoded as a JSON array. A missing configuration is equivalent to `{}`. Even whitespace changes require fresh approval. To update a plugin, repeat the installation, inspection, approval and reload steps.
+
+Run `node $admin revoke $id` to withdraw approval while keeping files and state, even if the installation is damaged. `node $admin remove $id` also deletes the installed `manifest.json`, `action.mjs` and `config.json`. It leaves unrelated files and saved state alone. Reload extensions after either command.
+
+### Trust a directory for development
+
+If you want edits to take effect on reload without approving each version, enable the dedicated directory:
+
+```powershell
+node $admin directory enable
+```
+
+Place each plugin in `$actionHome\trusted\<id>`. **Anyone who can write here can supply executable code.** Restrict access to your account. The location is fixed and disabled by default. Use `node $admin directory disable` to turn it off. Reload extensions after changing the mode or contents.
+
+Revoke a plugin's hash approval before moving it into the trusted directory. If an ID appears in both modes, Loadmaster disables both copies. If multiple plugins declare the same action, Loadmaster disables all conflicting plugins. Check `pluginDiagnostics` in `loadmaster_guide` to resolve conflicts. Built-in actions stay available.
 
 Both modes pin the exact action identity **at proposal review and launch**, including actions in transitive submachines. A directory-mode edit affects new runs after reload; it does not replace code in an existing run. A missing, changed or revoked required artifact stops launch/resume, including replay of journaled visits, with a clear error. Review and start a new run after an intentional update. Historical traces retain their original identity. Catalog inspection, validation and guide discovery read metadata without importing executable modules.
 
@@ -35,7 +61,31 @@ Both modes pin the exact action identity **at proposal review and launch**, incl
 
 Copy `action-api/contract.ts` from the installation as your compile-time API. The source repository's authoritative copy is `src/actions/contract.ts`. It imports no runtime package. A manifest declares API version, plugin ID, semantic version, description and unique action definitions. Every action declares input/output JSON Schemas and a closed outcome list containing `failure`. Built-in action names are reserved. Schemas are standalone; `$ref` and `$id` are rejected.
 
-Export a named `actions` object from the executable module. Each handler receives a validated JSON object and an `ActionContext`: stable `runId`/`visitKey`, cancellation signal, approved user-local configuration, a session/plugin data directory, and scoped persisted state. The host does not expose its SDK session, full workflow bindings or internal execution context.
+For example, save this as `manifest.json` to declare an action that trims whitespace:
+
+```json
+{
+  "apiVersion": "loadmaster/action-plugin/v1",
+  "id": "normalizer",
+  "version": "1.0.0",
+  "description": "Normalize text for later workflow steps.",
+  "actions": [{
+    "name": "example.normalize",
+    "description": "Trim surrounding whitespace.",
+    "inputSchema": {
+      "type": "object", "required": ["value"], "additionalProperties": false,
+      "properties": { "value": { "type": "string" } }
+    },
+    "outputSchema": {
+      "type": "object", "required": ["value"], "additionalProperties": false,
+      "properties": { "value": { "type": "string" } }
+    },
+    "outcomes": ["ok", "failure"]
+  }]
+}
+```
+
+Save `action.ts` beside `contract.ts`. Export a named `actions` object with exactly the handlers in the manifest. Each handler receives a validated JSON object and an `ActionContext`: stable `runId`/`visitKey`, cancellation signal, approved local configuration, a session/plugin data directory and scoped persisted state. The host keeps its SDK session, workflow bindings and internal execution context private.
 
 ```typescript
 import type { ActionHandlers } from "./contract.js";
@@ -43,20 +93,21 @@ import type { ActionHandlers } from "./contract.js";
 export const actions: ActionHandlers = {
   "example.normalize": async (input, context) => {
     context.signal.throwIfAborted();
-    return { outcome: "ok", output: { value: input.value ?? null } };
+    if (typeof input.value !== "string") throw new Error("Expected text.");
+    return { outcome: "ok", output: { value: input.value.trim() } };
   },
 };
 ```
 
-Give this handler a matching manifest with outcomes `ok` and `failure`. Errors may be thrown; the interpreter journals an explicit failure and follows the workflow's failure transition. Handlers must return finite, acyclic JSON: no `undefined`, functions, classes, sparse arrays, accessors or non-finite numbers. The declared output schema is checked before success is journaled. Cancellation propagates instead of being converted into success.
+If a handler throws, the interpreter records the failure and follows the workflow's failure transition. Handlers must return finite, acyclic JSON: no `undefined`, functions, classes, sparse arrays, accessors or non-finite numbers. Loadmaster checks the declared outcome and output schema before recording success. Cancellation propagates to the caller.
 
-Author TypeScript, then bundle it with your existing approved developer tooling. In this source checkout, after `npm ci --no-audit --no-fund` using your approved feed, the local esbuild binary can produce a plugin:
+Bundle the TypeScript as one ESM file. For example, with `esbuild` on your path, run this in the directory containing `action.ts` and `manifest.json`:
 
 ```powershell
-.\node_modules\.bin\esbuild.cmd "<source>\action.ts" --bundle --platform=node --format=esm --target=node22 --outfile="<plugin-directory>\action.mjs"
+esbuild action.ts --bundle --platform=node --format=esm --target=node22 --outfile=action.mjs
 ```
 
-Include all helpers and npm libraries in the bundle; keep only `node:` built-in imports external. Copy the manifest and local configuration beside it, then use the install/inspect/trust flow above. The shipped example build checks that its output has only Node built-in imports. At execution, Loadmaster imports the exact hashed bytes through a `data:` ESM URL, so relative helper and bare npm imports cannot resolve. No dependencies are installed at action runtime.
+Bundle helpers and npm libraries, leaving only `node:` built-in imports external. Install and approve this directory using the commands above. Workflows can then use `action: example.normalize` with `with: {value: "  hello  "}` and transitions for `ok` and `failure`. Loadmaster imports the exact hashed bytes through a `data:` ESM URL, so relative helper and bare npm imports cannot resolve.
 
 A trusted executable can deliberately use absolute imports, read arbitrary files, invoke subprocesses or evaluate code. Hash approval covers the supplied bundle/configuration; it cannot prove everything trusted code may do or pin the contents of external files, credentials, Git configuration or remote services it chooses to access. Same-account modification of trust/state files, hostile filesystem races, malicious approved code and noncooperative handlers remain outside this trust boundary. Revocation prevents future admissions, not effects already in flight. Plugins must cooperate with cancellation and provide idempotency for effects interrupted before journal completion.
 
@@ -68,4 +119,4 @@ Each state mutation also carries a run/visit/operation receipt. Replaying an int
 
 `commitAfterTask` requires an engine-recorded, schema-valid `session_task` outcome after the specified action visit in the same submachine path and run. Delivery alone provides no completion evidence. `ownerActive` treats paused and halted runs as active until completion or explicit cancellation. Mutation receipts and cached objects persist with state and consume disk; stop all related runs before deliberately removing a specific session/plugin state directory. There is no automatic retention policy.
 
-For a complete end-user example, see [Git branch review watch](../how-to/git-branch-watch.md).
+For a complete workflow, see [Git branch review watch](../how-to/git-branch-watch.md).

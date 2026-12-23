@@ -1,4 +1,4 @@
-import { mkdirSync, existsSync, rmSync } from "node:fs";
+import { mkdirSync, existsSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { actionHome, inspectPlugin, PLUGIN_ID, readTrust, readLocalFile } from "./plugins.js";
@@ -44,8 +44,12 @@ export async function administer(args: readonly string[], home = getDefaultCopil
       if (command === "remove") {
         const directory = join(root, "installed", target);
         if (existsSync(directory)) {
-          inspectPlugin(directory);
-          rmSync(directory, { recursive: true });
+          if (inspectPlugin(directory).manifest.id !== target) throw new Error("Plugin directory and manifest ID differ.");
+          for (const name of ["config.json", "action.mjs", "manifest.json"]) {
+            const file = join(directory, name);
+            if (existsSync(file)) unlinkSync(file);
+          }
+          if (readdirSync(directory).length === 0) rmdirSync(directory);
         }
       }
       return { id: target, trusted: command === "trust", reloadRequired: true };

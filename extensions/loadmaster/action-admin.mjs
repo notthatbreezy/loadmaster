@@ -23965,7 +23965,7 @@ var require_dist3 = __commonJS({
 });
 
 // src/actions/admin.ts
-import { mkdirSync as mkdirSync3, existsSync as existsSync3, rmSync as rmSync2 } from "node:fs";
+import { mkdirSync as mkdirSync3, existsSync as existsSync3, readdirSync as readdirSync3, rmdirSync, unlinkSync } from "node:fs";
 import { join as join3, resolve as resolve3 } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -24503,8 +24503,12 @@ async function administer(args, home = getDefaultCopilotHome()) {
       if (command === "remove") {
         const directory = join3(root, "installed", target);
         if (existsSync3(directory)) {
-          inspectPlugin(directory);
-          rmSync2(directory, { recursive: true });
+          if (inspectPlugin(directory).manifest.id !== target) throw new Error("Plugin directory and manifest ID differ.");
+          for (const name of ["config.json", "action.mjs", "manifest.json"]) {
+            const file = join3(directory, name);
+            if (existsSync3(file)) unlinkSync(file);
+          }
+          if (readdirSync3(directory).length === 0) rmdirSync(directory);
         }
       }
       return { id: target, trusted: command === "trust", reloadRequired: true };

@@ -5,7 +5,7 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import { isPlainObject } from "../definition/schema.js";
 import { DEFAULT_KNOWN_ACTIONS } from "../definition/builtin-actions.js";
-import type { PinnedActionIdentity, PinnedDefinitionBundle } from "../definition/types.js";
+import { matchesActionPin, type PinnedActionIdentity, type PinnedDefinitionBundle } from "../definition/types.js";
 import type { ActionManifest, ActionHandlers, JsonObject, JsonValue } from "./contract.js";
 import { createBuiltinActionRegistry, type BuiltinActionDefinition } from "./registry.js";
 import { getDefaultCopilotHome } from "../storage/catalog.js";
@@ -162,21 +162,41 @@ export class ActionPlugins {
   private readonly modules = new Map<string, Promise<ActionHandlers>>();
 
   constructor(readonly home = getDefaultCopilotHome()) {
-    const trust = readTrust(home);
+    let trust: TrustConfiguration;
+    try {
+      trust = readTrust(home);
+    } catch {
+      this.diagnostics.push("Cannot read local action trust configuration; check actions/trust.json. All custom actions are disabled.");
+      return;
+    }
     const root = actionHome(home);
     const candidates: { id: string; directory: string; mode: "hash" | "directory" }[] =
       Object.keys(trust.pinned).map((id) => ({ id, directory: join(root, "installed", id), mode: "hash" }));
     if (trust.trustedDirectory) {
       const directory = join(root, "trusted");
       if (existsSync(directory)) {
-        for (const id of readdirSync(directory).sort()) {
-          if (!PLUGIN_ID.test(id)) throw new Error("Invalid entry in user-only trusted action directory.");
-          candidates.push({ id, directory: join(directory, id), mode: "directory" });
+        try {
+          for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+            if (!entry.isDirectory() || !PLUGIN_ID.test(entry.name)) {
+              this.diagnostics.push(`Ignoring invalid trusted directory entry: ${entry.name}.`);
+              continue;
+            }
+            candidates.push({ id: entry.name, directory: join(directory, entry.name), mode: "directory" });
+          }
+        } catch {
+          this.diagnostics.push("Cannot enumerate the trusted directory. All custom actions are disabled until conflicts can be checked.");
+          return;
         }
       }
     }
+    const inspected: { plugin: InspectedPlugin; candidate: typeof candidates[number] }[] = [];
+    const conflicts = new Set<string>();
+    const owners = new Map<string, string>();
     for (const candidate of candidates) {
-      // A bad optional plugin does not disable the six built-in starter workflows.
+      if (candidate.mode === "directory" && Object.hasOwn(trust.pinned, candidate.id)) {
+        conflicts.add(candidate.id);
+        this.diagnostics.push(`Duplicate plugin ID ${candidate.id} in hash and directory trust; both copies disabled.`);
+      }
       let plugin: InspectedPlugin;
       try {
         plugin = inspectPlugin(candidate.directory);
@@ -186,8 +206,20 @@ export class ActionPlugins {
         this.diagnostics.push(`${candidate.id}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
+      inspected.push({ plugin, candidate });
+      for (const { name } of plugin.manifest.actions) {
+        const owner = owners.get(name);
+        if (owner && owner !== candidate.id) {
+          conflicts.add(owner);
+          conflicts.add(candidate.id);
+          this.diagnostics.push(`Action collision: ${name}. Plugins ${owner} and ${candidate.id} disabled.`);
+        } else owners.set(name, candidate.id);
+      }
+    }
+    // Resolve all claims before registering any handlers; no ambiguous plugin wins by load order.
+    for (const { plugin, candidate } of inspected) {
+      if (conflicts.has(candidate.id)) continue;
       for (const spec of plugin.manifest.actions) {
-        if (this.actions.has(spec.name)) throw new Error(`Action collision: ${spec.name}.`);
         const identity: PinnedActionIdentity = { pluginId: candidate.id, version: plugin.manifest.version,
           digest: plugin.digest, trustMode: candidate.mode };
         this.identities.set(spec.name, identity);
@@ -262,7 +294,7 @@ export class ActionPlugins {
     for (const name of used) {
       const identity = this.identities.get(name);
       const pin = bundle.actionIdentities?.[name];
-      if (!this.actions.has(name) || (identity && (!pin || JSON.stringify(pin) !== JSON.stringify(identity))) || (pin && !identity)) {
+      if (!this.actions.has(name) || !matchesActionPin(pin, identity)) {
         throw new Error(`Required action ${name} is missing or differs from the reviewed bundle.`);
       }
       if (identity) this.assertCurrent(name, identity);

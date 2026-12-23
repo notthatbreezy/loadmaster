@@ -26373,6 +26373,10 @@ function supportsStageInstructions(state) {
   }
 }
 var ENGINE_FORMAT_VERSION = 1;
+function matchesActionPin(pin, identity) {
+  if (!pin || !identity) return pin === identity;
+  return pin.pluginId === identity.pluginId && pin.version === identity.version && pin.digest === identity.digest && pin.trustMode === identity.trustMode;
+}
 
 // src/storage/catalog.ts
 var SAFE_WORKFLOW_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -30036,19 +30040,40 @@ function inspectPlugin(directory) {
 var ActionPlugins = class {
   constructor(home = getDefaultCopilotHome()) {
     this.home = home;
-    const trust = readTrust(home);
+    let trust;
+    try {
+      trust = readTrust(home);
+    } catch {
+      this.diagnostics.push("Cannot read local action trust configuration; check actions/trust.json. All custom actions are disabled.");
+      return;
+    }
     const root = actionHome(home);
     const candidates = Object.keys(trust.pinned).map((id) => ({ id, directory: join5(root, "installed", id), mode: "hash" }));
     if (trust.trustedDirectory) {
       const directory = join5(root, "trusted");
       if (existsSync5(directory)) {
-        for (const id of readdirSync3(directory).sort()) {
-          if (!PLUGIN_ID.test(id)) throw new Error("Invalid entry in user-only trusted action directory.");
-          candidates.push({ id, directory: join5(directory, id), mode: "directory" });
+        try {
+          for (const entry of readdirSync3(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+            if (!entry.isDirectory() || !PLUGIN_ID.test(entry.name)) {
+              this.diagnostics.push(`Ignoring invalid trusted directory entry: ${entry.name}.`);
+              continue;
+            }
+            candidates.push({ id: entry.name, directory: join5(directory, entry.name), mode: "directory" });
+          }
+        } catch {
+          this.diagnostics.push("Cannot enumerate the trusted directory. All custom actions are disabled until conflicts can be checked.");
+          return;
         }
       }
     }
+    const inspected = [];
+    const conflicts = /* @__PURE__ */ new Set();
+    const owners = /* @__PURE__ */ new Map();
     for (const candidate of candidates) {
+      if (candidate.mode === "directory" && Object.hasOwn(trust.pinned, candidate.id)) {
+        conflicts.add(candidate.id);
+        this.diagnostics.push(`Duplicate plugin ID ${candidate.id} in hash and directory trust; both copies disabled.`);
+      }
       let plugin;
       try {
         plugin = inspectPlugin(candidate.directory);
@@ -30058,8 +30083,19 @@ var ActionPlugins = class {
         this.diagnostics.push(`${candidate.id}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
+      inspected.push({ plugin, candidate });
+      for (const { name } of plugin.manifest.actions) {
+        const owner = owners.get(name);
+        if (owner && owner !== candidate.id) {
+          conflicts.add(owner);
+          conflicts.add(candidate.id);
+          this.diagnostics.push(`Action collision: ${name}. Plugins ${owner} and ${candidate.id} disabled.`);
+        } else owners.set(name, candidate.id);
+      }
+    }
+    for (const { plugin, candidate } of inspected) {
+      if (conflicts.has(candidate.id)) continue;
       for (const spec of plugin.manifest.actions) {
-        if (this.actions.has(spec.name)) throw new Error(`Action collision: ${spec.name}.`);
         const identity = {
           pluginId: candidate.id,
           version: plugin.manifest.version,
@@ -30146,7 +30182,7 @@ var ActionPlugins = class {
     for (const name of used) {
       const identity = this.identities.get(name);
       const pin = bundle.actionIdentities?.[name];
-      if (!this.actions.has(name) || identity && (!pin || JSON.stringify(pin) !== JSON.stringify(identity)) || pin && !identity) {
+      if (!this.actions.has(name) || !matchesActionPin(pin, identity)) {
         throw new Error(`Required action ${name} is missing or differs from the reviewed bundle.`);
       }
       if (identity) this.assertCurrent(name, identity);
@@ -30395,7 +30431,7 @@ async function runPinnedBundle(options) {
         if (state.type !== "action") continue;
         const action = actions.get(state.action);
         const pin = bundle.actionIdentities?.[state.action];
-        if (!action || action.identity && JSON.stringify(pin) !== JSON.stringify(action.identity) || pin && !action.identity) {
+        if (!action || !matchesActionPin(pin, action.identity)) {
           throw new Error(`Required action "${state.action}" is missing or changed from its pinned identity.`);
         }
         action.assertIntegrity?.();

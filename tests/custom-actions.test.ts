@@ -109,7 +109,12 @@ export const actions = {'example.action': async () => ({outcome: 'ok', output: {
       const result = await produce(); journal.set(key, result); return result;
     }, async pause() { throw new Error("No pause"); }, phase() {}, log() {} };
     const ctx = context(home);
-    const run = () => runPinnedBundle({ runtime, sessionId: "owner", bundle: draft.draft.bundle,
+    const identity = draft.draft.bundle.actionIdentities?.["example.action"];
+    if (!identity) throw new Error("Missing action identity");
+    const { digest, trustMode, version, pluginId } = identity;
+    const transported = { ...draft.draft.bundle, actionIdentities: { "example.action": { digest, trustMode, version, pluginId } } };
+    plugins.assertBundle(transported);
+    const run = () => runPinnedBundle({ runtime, sessionId: "owner", bundle: transported,
       rawInputs: {}, traceStore: ctx.traceStore, githubClient: noGit, actions: plugins.actions, wakeOwningSession: ctx.wakeOwningSession });
     await expect(run()).resolves.toMatchObject({ status: "succeeded" });
     expect(fs.existsSync(marker)).toBe(true);
@@ -172,7 +177,42 @@ states:
     const other = plugin(home, "export const actions = {};", "other");
     await administer(["install", other], home);
     await administer(["trust", "other", inspectPlugin(path.join(actionHome(home), "installed", "other")).digest], home);
-    expect(() => new ActionPlugins(home)).toThrow(/collision/i);
+    const ambiguous = new ActionPlugins(home);
+    expect(ambiguous.diagnostics.join(" ")).toMatch(/collision.*example.action/i);
+    expect(ambiguous.actions.has("data.pass")).toBe(true);
+    expect(ambiguous.actions.has("example.action")).toBe(false);
+    expect(() => ambiguous.assertBundle(bundle)).toThrow(/missing/);
+  });
+
+  it("isolates stray files and overlapping trust IDs even when the two manifests name different actions", async () => {
+    const home = temp();
+    await install(home, plugin(home, "export const actions = {};"));
+    await administer(["directory", "enable"], home);
+    const trusted = path.join(actionHome(home), "trusted");
+    put(trusted, ".DS_Store", "ignored");
+    for (const id of ["example", "independent"]) {
+      put(trusted, `${id}/manifest.json`, JSON.stringify({ ...manifest, id, actions: [{ ...manifest.actions[0], name: `${id}.local` }] }));
+      put(trusted, `${id}/action.mjs`, "export const actions = {};");
+    }
+    const registry = new ActionPlugins(home);
+    expect(registry.diagnostics.join(" ")).toContain(".DS_Store");
+    expect(registry.diagnostics.join(" ")).toMatch(/duplicate plugin ID example/i);
+    expect([...registry.identities.keys()]).toEqual(["independent.local"]);
+    const cat = catalog(home, registry);
+    cat.seedBundledWorkflows(path.join(root, "workflows"));
+    expect(cat.list().entries).toHaveLength(6);
+  });
+
+  it("removes only installed action files and leaves adjacent user data intact", async () => {
+    const home = temp();
+    await install(home, plugin(home, "export const actions = {};"));
+    const directory = path.join(actionHome(home), "installed", "example");
+    put(directory, "notes.txt", "keep");
+    put(directory, "backup/config.json", "also keep");
+    await administer(["remove", "example"], home);
+    expect(fs.readdirSync(directory).sort()).toEqual(["backup", "notes.txt"]);
+    expect(fs.readFileSync(path.join(directory, "backup", "config.json"), "utf8")).toBe("also keep");
+    expect(new ActionPlugins(home).diagnostics).toEqual([]);
   });
 
   it.each([
@@ -265,15 +305,15 @@ beforeAll(async () => {
     bundle: true, platform: "node", format: "esm", write: false, target: "node22" });
   exampleSource = result.outputFiles[0]!.text;
 });
-function gitFixture(home: string) {
+function gitFixture(home: string, format: "sha1" | "sha256") {
   const work = path.join(home, "work");
   const remote = path.join(home, "remote.git");
   fs.mkdirSync(work);
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8",
     env: { ...process.env, GIT_AUTHOR_NAME: "Example", GIT_AUTHOR_EMAIL: "example@example.invalid",
       GIT_COMMITTER_NAME: "Example", GIT_COMMITTER_EMAIL: "example@example.invalid" }, stdio: ["ignore", "pipe", "pipe"] }).trim();
-  git(home, "init", "--bare", remote);
-  git(work, "init", "--initial-branch=main");
+  git(home, "init", "--bare", `--object-format=${format}`, remote);
+  git(work, "init", "--initial-branch=main", `--object-format=${format}`);
   git(work, "remote", "add", "origin", remote);
   let count = 0;
   const commit = () => {
@@ -284,8 +324,8 @@ function gitFixture(home: string) {
   };
   return { work, remote, git, commit, baseline: commit() };
 }
-async function gitWatch(home: string) {
-  const fixture = gitFixture(home);
+async function gitWatch(home: string, format: "sha1" | "sha256" = "sha1") {
+  const fixture = gitFixture(home, format);
   const directory = path.join(home, "source", "git-branch");
   put(directory, "manifest.json", fs.readFileSync(path.join(root, "examples", "git-branch", "manifest.json"), "utf8"));
   put(directory, "action.mjs", exampleSource);
@@ -328,6 +368,33 @@ async function gitWatch(home: string) {
 }
 
 describe("Offline Git branch watch against a real bare remote", () => {
+  it("resolves relative remotes, skips fetch on quiet polls and retains only the two SHA-256 range endpoints", async () => {
+    const home = temp();
+    const watch = await gitWatch(home, "sha256");
+    watch.git(watch.work, "remote", "set-url", "origin", "../remote.git");
+    await expect(watch.run("baseline")).rejects.toThrow("wait");
+    const caches = path.join(actionStateDirectory(home, "git-branch", "owner"), "git-cache");
+    const cache = path.join(caches, fs.readdirSync(caches)[0]!);
+    const cached = (...args: string[]) => watch.git(cache, "-c", "core.longpaths=true", "--git-dir", cache, ...args);
+    const refs = () => cached("for-each-ref", "--format=%(objectname)").split("\n").sort();
+    expect(refs()).toEqual([watch.baseline]);
+    // A quiet poll must not even try to fetch or repair refs in a healthy cache.
+    cached("config", "protocol.file.allow", "never");
+    for (const id of ["quiet-1", "quiet-2", "quiet-3"]) await expect(watch.run(id)).rejects.toThrow("wait");
+    expect(refs()).toEqual([watch.baseline]);
+    expect(watch.prompts).toHaveLength(0);
+    cached("config", "--unset", "protocol.file.allow");
+    const observed = watch.commit();
+    await expect(watch.run("review")).rejects.toThrow("review");
+    const late = watch.commit();
+    expect(refs()).toEqual([watch.baseline, observed].sort());
+    watch.finish("review", "reviewed");
+    await expect(watch.run("review")).rejects.toThrow("wait");
+    await expect(watch.run("next")).rejects.toThrow("review");
+    expect(watch.pollEvent("next")).toMatchObject({ from: observed, to: late });
+    expect(refs()).toEqual([observed, late].sort());
+  }, 60_000);
+
   it("baselines silently, reviews the complete range, acknowledges only success and keeps arrivals during review for the next start", async () => {
     const watch = await gitWatch(temp());
     await expect(watch.run("quiet")).rejects.toThrow("wait");
@@ -383,6 +450,10 @@ describe("Offline Git branch watch against a real bare remote", () => {
     watch.git(watch.work, "push", "--force", "origin", `${watch.baseline}:refs/heads/main`);
     await expect(watch.run("rewrite")).rejects.toThrow("review");
     expect(watch.pollEvent("rewrite")).toMatchObject({ from: changed, to: watch.baseline, rewrite: true });
+    const rewritten = watch.pollEvent("rewrite");
+    if (!rewritten || typeof rewritten !== "object" || Array.isArray(rewritten) || typeof rewritten.cacheDirectory !== "string") throw new Error("Expected rewrite range");
+    expect(watch.git(rewritten.cacheDirectory, "-c", "core.longpaths=true", "--git-dir", rewritten.cacheDirectory,
+      "for-each-ref", "--format=%(objectname)").split("\n").sort()).toEqual([changed, watch.baseline].sort());
     watch.stop("rewrite");
     const before = watch.prompts.length;
     await expect(watch.run("reset", { watchKey: "reset-1" })).rejects.toThrow("wait");

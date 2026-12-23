@@ -20,6 +20,7 @@ import { isDisallowedModel, isValidSpecialistName } from "../definition/parser.j
 import { isJsonObject, resolveLocalSchemaRefs, validateAgainstSchema } from "../definition/schema.js";
 import {
   ENGINE_FORMAT_VERSION,
+  matchesActionPin,
   type JsonObject,
   type JsonSchemaObject,
   type JsonValue,
@@ -422,7 +423,7 @@ export async function runPinnedBundle(
           if (state.type !== "action") continue;
           const action = actions.get(state.action);
           const pin = bundle.actionIdentities?.[state.action];
-          if (!action || (action.identity && JSON.stringify(pin) !== JSON.stringify(action.identity)) || (pin && !action.identity)) {
+          if (!action || !matchesActionPin(pin, action.identity)) {
             throw new Error(`Required action "${state.action}" is missing or changed from its pinned identity.`);
           }
           action.assertIntegrity?.();

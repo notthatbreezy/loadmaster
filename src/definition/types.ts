@@ -292,3 +292,9 @@ export interface PinnedActionIdentity {
   readonly digest: string;
   readonly trustMode: "hash" | "directory";
 }
+
+export function matchesActionPin(pin: PinnedActionIdentity | undefined, identity: PinnedActionIdentity | undefined): boolean {
+  if (!pin || !identity) return pin === identity;
+  return pin.pluginId === identity.pluginId && pin.version === identity.version &&
+    pin.digest === identity.digest && pin.trustMode === identity.trustMode;
+}

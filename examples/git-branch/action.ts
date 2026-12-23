@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import type { ActionContext, ActionHandlers, JsonObject, JsonValue } from "../../src/actions/contract.js";
+import { withInitializationLock } from "../../src/storage/initialization-lock.js";
 
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const ALIAS = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
@@ -72,12 +73,15 @@ async function target(input: JsonObject, ctx: ActionContext) {
   const valid = await git(repository, ["check-ref-format", `refs/heads/${branch}`], ctx, true);
   if (valid.code !== 0) throw new Error("Expected an exact valid Git branch name.");
   const common = await git(repository, ["rev-parse", "--path-format=absolute", "--git-common-dir"], ctx);
-  const remoteUrl = (await git(repository, ["remote", "get-url", remote], ctx)).output;
-  if (!remoteUrl || remoteUrl.startsWith("-") || remoteUrl.includes("\n")) throw new Error("Invalid configured Git remote.");
+  const url = (await git(repository, ["remote", "get-url", remote], ctx)).output;
+  if (!url || url.startsWith("-") || /[\r\n]/.test(url)) throw new Error("Invalid configured Git remote.");
+  if (process.platform === "win32" && /^[a-z]:[^/\\]/i.test(url)) throw new Error("Use an absolute path for a drive-relative Git remote.");
+  // Git treats a colon before the first slash as a transport or SCP-style address.
+  const remoteUrl = isAbsolute(url) || /^[^/\\:]+:/.test(url) ? url : resolve(realpathSync(repository), url);
   const generation = typeof input.watchKey === "string" ? input.watchKey : "default";
   const scope = hash(JSON.stringify([realpathSync(common.output), remote, remoteUrl, branch, generation]));
   const cacheDirectory = join(ctx.dataDirectory, "git-cache", `${Buffer.from(scope, "hex").toString("base64url")}.git`);
-  return { alias, branch, remoteUrl, scope, cacheDirectory };
+  return { alias, branch, repository, remoteUrl, scope, cacheDirectory };
 }
 
 function event(t: { alias: string; branch: string; scope: string; cacheDirectory: string }, c: NonNullable<Cursor["pending"]>, revision: number) {
@@ -96,35 +100,48 @@ export const actions: ActionHandlers = {
       }
       return { outcome: "busy", output: { repository: t.alias, branch: t.branch } };
     }
-    // Confirm the exact ref exists before fetching objects into our private bare cache.
-    const lookup = await git(text(object(object(ctx.config.repositories)[t.alias]).path),
-      ["ls-remote", "--exit-code", "--refs", t.remoteUrl, `refs/heads/${t.branch}`], ctx);
+    const output = { repository: t.alias, branch: t.branch };
+    const branchRef = `refs/heads/${t.branch}`;
+    const lookup = await git(t.repository, ["ls-remote", "--exit-code", "--refs", t.remoteUrl, branchRef], ctx);
     const fields = lookup.output.split(/\s+/);
-    if (fields.length !== 2 || fields[1] !== `refs/heads/${t.branch}` || !SHA.test(fields[0] ?? "")) throw new Error("Remote did not return the exact requested branch.");
-    mkdirSync(t.cacheDirectory, { recursive: true });
-    if (!existsSync(join(t.cacheDirectory, "HEAD"))) await git(t.cacheDirectory,
-      ["init", "--bare", "--quiet", `--template=${join(ctx.dataDirectory, "empty-hooks")}`], ctx);
-    // The fetched ref is the observation: arrivals after this fetch are handled next time.
-    const ref = `refs/loadmaster/${Buffer.from(hash(JSON.stringify([ctx.runId, ctx.visitKey])), "hex").toString("base64url")}`;
-    await git(t.cacheDirectory, ["--git-dir", t.cacheDirectory, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
-      t.remoteUrl, `+refs/heads/${t.branch}:${ref}`], ctx);
-    const tip = sha((await git(t.cacheDirectory, ["--git-dir", t.cacheDirectory, "rev-parse", "--verify", ref], ctx)).output);
-    const starting = input.startSha === undefined || input.startSha === null || input.startSha === "" ? null : sha(input.startSha);
-    if (!current && (!starting || starting === tip)) {
-      await ctx.state.write(t.scope, snapshot.revision, { handled: tip, pending: null });
-      return { outcome: "unchanged", output: { repository: t.alias, branch: t.branch } };
-    }
-    const from = current?.handled ?? starting;
-    if (!from) throw new Error("Missing Git baseline.");
-    if (from === tip) {
-      if (current?.pending) await ctx.state.write(t.scope, snapshot.revision, { handled: from, pending: null });
-      return { outcome: "unchanged", output: { repository: t.alias, branch: t.branch } };
-    }
-    const ancestor = await git(t.cacheDirectory, ["--git-dir", t.cacheDirectory, "merge-base", "--is-ancestor", from, tip], ctx, true);
-    if (ancestor.code > 1) throw new Error("Starting/previous SHA is unavailable in the private cache; choose a reachable starting SHA or a new watchKey to baseline.");
-    const pending = { owner: ctx.runId, visit: ctx.visitKey, from, to: tip, rewrite: ancestor.code === 1 };
-    const claimed = await ctx.state.write(t.scope, snapshot.revision, { handled: from, pending });
-    return { outcome: "changed", output: event(t, pending, claimed.revision) };
+    if (fields.length !== 2 || fields[1] !== branchRef) throw new Error("Remote did not return the exact requested branch.");
+    const advertised = sha(fields[0]);
+    const initialized = () => existsSync(join(t.cacheDirectory, "HEAD"));
+    if (current?.handled === advertised && !current.pending && initialized()) return { outcome: "unchanged", output };
+
+    // Serialize cache replacement through claim publication so a losing poll cannot evict a pending range.
+    return withInitializationLock(t.cacheDirectory, async () => {
+      if ((await ctx.state.read(t.scope)).revision !== snapshot.revision) return { outcome: "busy", output };
+      const format = advertised.length === 64 ? "sha256" : "sha1";
+      const cache = (args: string[], allowNonzero = false) =>
+        git(t.cacheDirectory, ["--git-dir", t.cacheDirectory, ...args], ctx, allowNonzero);
+      const from = current?.handled ?? (input.startSha ? sha(input.startSha) : null);
+      if (from && from.length !== advertised.length) throw new Error("Starting/previous SHA does not match the remote object format.");
+      const existing = initialized();
+      if (!existing) {
+        await git(t.cacheDirectory, ["init", "--bare", "--quiet", `--object-format=${format}`,
+          `--template=${join(ctx.dataDirectory, "empty-hooks")}`], ctx);
+      } else if ((await cache(["rev-parse", "--show-object-format"])).output !== format) {
+        throw new Error("Git cache object format differs from the remote; choose a new watchKey.");
+      }
+      const retain = (id: string) => cache(["update-ref", "refs/loadmaster/previous", id]);
+      if (current && existing) await retain(current.handled);
+      const ref = "refs/loadmaster/observed";
+      await cache(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
+        t.remoteUrl, `+${branchRef}:${ref}`]);
+      // The branch can advance between ls-remote and fetch. Review the tip actually fetched.
+      const tip = sha((await cache(["rev-parse", "--verify", ref])).output);
+      if (!from || from === tip) {
+        if (!current || current.pending) await ctx.state.write(t.scope, snapshot.revision, { handled: tip, pending: null });
+        return { outcome: "unchanged", output };
+      }
+      const ancestor = await cache(["merge-base", "--is-ancestor", from, tip], true);
+      if (ancestor.code > 1) throw new Error("Starting/previous SHA is unavailable in the private cache; choose a reachable starting SHA or a new watchKey to baseline.");
+      if (!current || !existing) await retain(from);
+      const pending = { owner: ctx.runId, visit: ctx.visitKey, from, to: tip, rewrite: ancestor.code === 1 };
+      const claimed = await ctx.state.write(t.scope, snapshot.revision, { handled: from, pending });
+      return { outcome: "changed", output: event(t, pending, claimed.revision) };
+    });
   },
   "git.branch.acknowledge": async (input, ctx) => {
     const e = object(input.event);

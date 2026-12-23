@@ -1,10 +1,34 @@
 # Git branch review watch
 
-The optional first-party **Git Branch Review Watch** example silently polls a configured Git branch, then asks your owning Copilot session to review and explain every new commit range. Its persistent cursor advances only after a successful review acknowledgement. Quiet checks consume zero agent turns. The six standard Loadmaster workflows do not depend on this example.
+**Git Branch Review Watch** asks the Copilot session that started the watch to explain new commits in chat. It checks the remote branch every five minutes by default. An unchanged branch costs zero agent turns. The watch remembers the last commit it successfully reviewed, even when you stop and restart it in the same session.
 
-## Install and approve locally
+## Find the example
 
-The installed Loadmaster directory contains `action-examples/git-branch/` with compiled `action.mjs`, `manifest.json` and `workflow.yaml`. Copy it into a local staging directory and add `config.json`:
+You'll need Node.js 22+ for the local administration commands and Git with noninteractive access to the remote. This optional example ships with Loadmaster. You decide whether to install and trust it.
+
+In PowerShell, find the installed copy on the machine running Copilot:
+
+```powershell
+$copilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HOME '.copilot' }
+
+# Marketplace: list installed copies. Use the directory for the active Loadmaster plugin.
+Get-ChildItem (Join-Path $copilotHome 'installed-plugins') -Recurse -File -Filter action-admin.mjs |
+  Where-Object { $_.Directory.Name -eq 'loadmaster' } | Select-Object -ExpandProperty DirectoryName
+$installation = Read-Host 'Paste the active Loadmaster directory'
+```
+
+For a **ZIP installation**, set `$copilotHome` as above and skip the marketplace search. Use `$installation = Join-Path $copilotHome 'extensions\loadmaster'`. In either case, confirm that `extension.mjs` and `action-admin.mjs` sit together. Copy the example to a new private folder:
+
+```powershell
+$staging = Join-Path $HOME 'git-branch-example'
+if (Test-Path $staging) { throw 'Choose a new staging folder.' }
+Copy-Item (Join-Path $installation 'action-examples\git-branch') $staging -Recurse
+$admin = Join-Path $installation 'action-admin.mjs'
+```
+
+## Configure and approve the watch
+
+Create `config.json` in `$staging` beside `action.mjs`, `manifest.json` and `workflow.yaml`. Replace the path with the absolute path of a local repository you trust:
 
 ```json
 {
@@ -17,39 +41,41 @@ The installed Loadmaster directory contains `action-examples/git-branch/` with c
 }
 ```
 
-On Windows use escaped backslashes in JSON paths. The repository and remote alias come from this user-local configuration; YAML accepts only the repository alias and an exact branch. Git must be installed and the configured remote usable without interactive credential prompts.
+Escape backslashes in Windows JSON paths, for example `C:\\repos\\project`. The workflow uses `project` to select the repository and its configured `origin` remote. It cannot supply a path or URL. Relative local remotes resolve from that repository. URL and SCP-style remotes use Git's usual transport. SHA-1 and SHA-256 repositories require a Git version that supports their object format.
 
-**Review the executable, manifest and configuration before approval.** Installed code has full local privileges; Loadmaster supplies no sandbox. This example is never automatically installed or trusted. With Node.js 22+, run these local operator commands, replacing `<installation>` and `<staging-directory>`:
+**Review the executable, manifest and configuration before approval.** Approved code runs with your full local privileges. Install the files, inspect the installed copy, and enter the SHA-256 digest you reviewed:
 
 ```powershell
-node "<installation>\action-admin.mjs" inspect "<staging-directory>"
-node "<installation>\action-admin.mjs" install "<staging-directory>"
-node "<installation>\action-admin.mjs" inspect "<home>\loadmaster\actions\installed\git-branch"
-node "<installation>\action-admin.mjs" trust git-branch "<exact-inspected-sha256>"
+node $admin inspect $staging
+node $admin install $staging
+node $admin inspect (Join-Path $copilotHome 'loadmaster\actions\installed\git-branch')
+node $admin trust git-branch (Read-Host 'Reviewed SHA-256 digest')
 ```
 
-`<home>` is `~/.copilot` or your selected `COPILOT_HOME`. Reload extensions, verify `git.branch.poll` and `git.branch.acknowledge` in `loadmaster_guide`, then submit `workflow.yaml` through Loadmaster's usual visual proposal/save flow. Its stable workflow ID is `git-branch-watch`. No npm is needed at action runtime.
+Reload extensions and check that `loadmaster_guide` lists `git.branch.poll` and `git.branch.acknowledge`. Ask Copilot to propose `$staging\workflow.yaml` (give it the actual path). Review and save the workflow as `git-branch-watch` in the Loadmaster canvas.
 
-Default trust pins the exact manifest, executable and local configuration. Editing any of them requires a new local approval. An optional deliberately enabled, fixed user-only trusted directory allows edits on reload; see [the action reference](../reference/custom-actions.md) for authoring, installation, update/revoke commands and both trust modes. YAML and agent stages cannot grant trust. Both modes pin each reviewed/launched run to its original content; changed or missing artifacts stop launch/resume explicitly.
+Editing the manifest, executable or configuration requires fresh approval by default. See [Custom TypeScript actions](../reference/custom-actions.md) for updates, revocation and the optional trusted directory. In either mode, a changed or missing plugin stops an existing run from resuming with different code.
 
 ## Start the watch
 
-After local approval, use this end-user prompt:
+In the session where you want to receive reviews, ask:
 
 > Use the installed Git Branch Review Watch workflow to watch repository alias `project`, branch `main`, every five minutes. Silently baseline the current tip. When it changes, review and explain the complete new commit range in this chat, acknowledge only a successful review, then keep watching. Use the existing owning session; create no agent or manual watcher.
 
-The example validates the exact ref, looks it up with `git ls-remote`, and fetches that ref into its own bare object cache. It never edits, checks out, pulls or fetches into your working repository. Git runs via argument arrays with no shell interpolation. Hooks, fsmonitor and `ext` transports are disabled; inherited `GIT_*` redirections are removed. User-managed Git transports and credential helpers retain their usual privileges. Git diagnostics are reduced to the command and exit code so credential-bearing remote URLs cannot enter traces.
+The first poll fetches the branch into a private bare Git repository and silently records its tip. Later polls check the exact branch with `git ls-remote`. An unchanged tip with a healthy cache and no pending work needs no fetch or ref update. When the branch changes, the watch uses the tip it actually fetched. It keeps at most two refs per watch for the previous and observed commits, so a force-push cannot discard the old endpoint during review.
 
-The fetched ref's tip is the observation. The first successful lookup silently stores that tip as the baseline. A later changed tip claims `{from, to}` and wakes one owning-session `session_task`; quiet and busy polls use native waits only. The task reviews every commit in `from..to` and the endpoint diff from the private cache. A non-ancestor tip is explicitly marked `rewrite`; review explains added/removed commits in `from...to`. Unavailable old/start objects fail clearly. Git polling itself uses no model.
+The watch asks the session to review every commit in `from..to` and the endpoint diff. If the previous commit is no longer an ancestor, the review explains the rewrite and lists commits removed and added in `from...to`. If Git cannot find the previous commit, the watch stops with an error.
 
-Only a successful `reviewed` completion with a nonempty structured summary permits the acknowledgement action to store **that observed `to` SHA**. Rejection, failed lookup, delivery, cancellation and incomplete tasks never advance a non-baseline cursor. Commits arriving during review remain in the next complete range. A claimed range blocks competing active owners; atomic revision comparison resolves races. Explicitly cancel a halted/paused old owner before starting a replacement. A terminal failed/rejected/cancelled owner can be replaced without losing its unhandled range.
+Only a `reviewed` completion with a nonempty summary lets the watch save **the observed `to` SHA**. Commits arriving during review remain for the next range. Delivering the request, a failed lookup, rejection or cancellation leaves the previous SHA in place. Loadmaster checks the completion record; it cannot verify review quality.
+
+The watch never checks out, pulls or fetches into your working repository. It passes Git arguments without a shell, disables hooks, fsmonitor and `ext` transports, and omits Git's raw error output from traces. Your Git configuration, transports and credential helpers still run with their usual privileges.
 
 ## Persistence, restart and reset
 
-State lives under `<home>/loadmaster/actions/state/`, separate from marketplace files, workflow submissions and run traces. It survives polling, resume, reload and a separate start in the **same owning session**. The watch key includes canonical Git common directory, configured remote alias/URL, branch and `watchKey`. Remote URLs enter this identity only through SHA-256; they are never emitted. Different repositories, remotes, branches, sessions and keys have independent cursors.
+Loadmaster stores the cursor and cache under `$copilotHome\loadmaster\actions\state`. Each session, Git common directory, remote alias and resolved address, branch and `watchKey` combination has its own cursor. The address contributes to a hash; the watch omits it from events and traces.
 
 Default `watchKey` is `default`. Optional `startSha` is a full reachable object ID used only when that scope has no state; existing state wins. To reset deliberately, stop the old run and choose a new `watchKey`; the next lookup silently baselines, or reviews from the supplied `startSha`. Deleting state is a separate manual, destructive operation.
 
-Mutation receipts prevent interrupted acknowledgements from overwriting a newer cursor. Journaled action effects are not rerun on resume. An unjournaled interrupted action may rerun, including its read-only Git lookup/fetch. Local locks and atomic writes require a one-machine local data filesystem; concurrent shared-home use across machines is unsupported. Cached objects and receipts consume disk with no automatic retention policy. Stop related runs before manually cleaning a specific state directory.
+Use the canvas's Stop/Cancel control or `loadmaster_control` to stop the watch. A paused or halted run still owns its pending review; cancel it before starting a replacement. A failed, rejected or cancelled run releases its claim. The default 10,000-visit limit halts the run until you resume or replace it.
 
-Use the canvas's native Stop/Cancel or `loadmaster_control` for lifecycle control. No manual watcher process is created. The default interpreter budget is 10,000 state visits; reaching it halts clearly and requires an explicit resume/replacement decision. Live host session/RPC behavior remains subject to Loadmaster's experimental Dynamic Workflows prerequisites. The engine checks completion records; it cannot independently verify the quality or honesty of an agent's review.
+Keep this data on one local machine. Loadmaster records each cursor update so an interrupted acknowledgement cannot overwrite newer progress. Cached Git objects and update records use disk space and have no automatic cleanup. Stop all related runs before removing a session's plugin state; doing so also deletes its saved cursors.
