@@ -31,7 +31,9 @@ This sample uses your session's active Copilot model and may consume model credi
 - **Node.js 22+** for contributor builds/tests or standalone ZIP installs. Marketplace installs use the host's extension runtime.
 - **GitHub CLI (`gh`)** authenticated for any host you plan to watch with the PR polling workflows (`github.com` and valid `<tenant>.ghe.com` hosts work without configuration; see [GitHub PR Host Policy](#github-pr-host-policy)). Getting Started needs no `gh`.
 
-The installed SDK declarations used for local compatibility checks expose the Microsoft namespace and mark Dynamic Workflows experimental. The GitHub namespace is supported through the same checked export boundary; an end-to-end live session on that namespace remains unverified. Ordinary Copilot CLI versions without canvas/workflow support cannot run Loadmaster even if plugin installation succeeds.
+Local verification used GitHub Copilot CLI **1.0.126-4** and Node.js **26.13.0**: marketplace add/install/update/uninstall from a clean local Git archive in an isolated home, byte-identical rebuilding, and packaged entrypoint registration through a mock SDK transport. The installed SDK's actual Microsoft-namespace `createCanvas`, `joinSession`, and `defineWorkflow` exports and declarations were checked; Dynamic Workflows remains experimental.
+
+Live SDK session/RPC execution, visual canvas rendering, GitHub-namespace host injection, and Git-backed marketplace download/update remain unverified. Getting Started is covered by interpreter tests; the local installation check makes no model or GitHub API calls. Ordinary Copilot CLI versions without canvas/workflow support cannot run Loadmaster even if plugin installation succeeds.
 
 ## Installation
 
