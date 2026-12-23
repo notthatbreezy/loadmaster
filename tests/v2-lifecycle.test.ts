@@ -24,8 +24,7 @@ import {
 import {
   composeReviewPanel,
   evaluateModeratedReviewPass,
-  resolveArtifactPlacementPlan,
-  validateArtifactPlacementRef,
+  parseEvidenceRef,
   validateLifecycleIntake,
 } from "../src/review/moderated-review.js";
 import {
@@ -96,7 +95,7 @@ function createReplayRuntime(runId: string): { makeAdapter: () => WorkflowRuntim
           throw new PauseInterrupt(key);
         },
         async agent() {
-          throw new Error("v2.0.0 moderated review should not invoke ctx.agent directly");
+          throw new Error("v3.0.0 moderated review should not invoke ctx.agent directly");
         },
         async parallel(tasks) {
           return Promise.all(tasks.map((t) => t()));
@@ -174,7 +173,7 @@ function ensureBuiltDist(): void {
   }
 }
 
-describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, and workflows", () => {
+describe("Dev Feature Lifecycle v3.0.0: playbooks, invariants, humanOnly gates, and workflows", () => {
   it("packages all 13 GHCP-adapted specialist playbooks + shared protocol + TDD guide without machine-local leaks", () => {
     const store = new ReviewPlaybookStore(REPO_PLAYBOOKS_ROOT);
     const list = store.listSpecialists();
@@ -319,13 +318,13 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
 
   it("enforces hardened verdict invariants: configuredModels, requiredAddOns, roster/report, full 40-char base+head SHA, and engine pass counts", () => {
     // Incomplete panel (missing angry-reviewer) -> incomplete, never clean
-    const incomplete = evaluateModeratedReviewPass({
+    const review = {
       phase: "impl",
       assignedSpecialists: IMPL_CORE,
       completedSpecialists: IMPL_CORE.filter((s) => s !== "angry-reviewer"),
       modelsUsed: DEFAULT_MODELS,
       configuredModels: DEFAULT_MODELS,
-      findingsReportRef: "marginal://impl-r1",
+      findingsReportRef: "files/impl-r1",
       reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
       expectedBaseSha: BASE_SHA,
       reviewedBaseSha: BASE_SHA,
@@ -337,8 +336,13 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       unverifiedCount: 0,
       reviewPass: 1,
       remediationPass: 0,
-    });
-    expect(incomplete.outcome).toBe("incomplete");
+    };
+    expect(evaluateModeratedReviewPass(review).outcome).toBe("incomplete");
+    const complete = { ...review, completedSpecialists: IMPL_CORE };
+    expect(evaluateModeratedReviewPass(complete).outcome).toBe("clean");
+    expect(evaluateModeratedReviewPass({
+      ...complete, findingsReportRef: "https://example.org/report.pdf",
+    }).outcome).toBe("failure");
 
     // Missing requested add-on specialist fails closed
     const missingAddOn = evaluateModeratedReviewPass({
@@ -348,10 +352,10 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       requiredAddOns: ["performance"],
       modelsUsed: DEFAULT_MODELS,
       configuredModels: DEFAULT_MODELS,
-      findingsReportRef: "marginal://plan-r1",
+      findingsReportRef: "files/plan-r1",
       reviewerRoster: makeRoster(PLAN_CORE, DEFAULT_MODELS),
-      expectedArtifactRef: "marginal://plan-v1",
-      reviewedArtifactRef: "marginal://plan-v1",
+      expectedArtifactRef: "files/plan-v1",
+      reviewedArtifactRef: "files/plan-v1",
       expectedArtifactVersion: "1",
       reviewedArtifactVersion: "1",
       mustFixCount: 0,
@@ -371,10 +375,10 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       completedSpecialists: PLAN_CORE,
       modelsUsed: ["gpt-5", "o3"],
       configuredModels: ["gpt-5", "gpt-4.1"],
-      findingsReportRef: "marginal://plan-r1",
+      findingsReportRef: "files/plan-r1",
       reviewerRoster: makeRoster(PLAN_CORE, ["gpt-5", "gpt-4.1"]),
-      expectedArtifactRef: "marginal://plan-v1",
-      reviewedArtifactRef: "marginal://plan-v1",
+      expectedArtifactRef: "files/plan-v1",
+      reviewedArtifactRef: "files/plan-v1",
       expectedArtifactVersion: "1",
       reviewedArtifactVersion: "1",
       mustFixCount: 0,
@@ -394,7 +398,7 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       completedSpecialists: IMPL_CORE,
       modelsUsed: DEFAULT_MODELS,
       configuredModels: DEFAULT_MODELS,
-      findingsReportRef: "marginal://impl-r1",
+      findingsReportRef: "files/impl-r1",
       reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
       expectedBaseSha: "00001111",
       reviewedBaseSha: "00001111",
@@ -417,7 +421,7 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       completedSpecialists: IMPL_CORE,
       modelsUsed: DEFAULT_MODELS,
       configuredModels: DEFAULT_MODELS,
-      findingsReportRef: "marginal://impl-r1",
+      findingsReportRef: "files/impl-r1",
       reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
       expectedBaseSha: BASE_SHA,
       reviewedBaseSha: BASE_SHA,
@@ -439,10 +443,10 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       completedSpecialists: PLAN_CORE,
       modelsUsed: DEFAULT_MODELS,
       configuredModels: DEFAULT_MODELS,
-      findingsReportRef: "marginal://plan-r2",
+      findingsReportRef: "files/plan-r2",
       reviewerRoster: makeRoster(PLAN_CORE, DEFAULT_MODELS),
-      expectedArtifactRef: "marginal://plan",
-      reviewedArtifactRef: "marginal://plan",
+      expectedArtifactRef: "files/plan",
+      reviewedArtifactRef: "files/plan",
       expectedArtifactVersion: "2",
       reviewedArtifactVersion: "1",
       mustFixCount: 0,
@@ -461,13 +465,13 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       completedSpecialists: PLAN_CORE,
       modelsUsed: DEFAULT_MODELS,
       configuredModels: DEFAULT_MODELS,
-      findingsReportRef: "marginal://plan-r1",
+      findingsReportRef: "files/plan-r1",
       reviewerRoster: makeRoster(PLAN_CORE, DEFAULT_MODELS, {
         replacedSpecialist: "security",
         replacedCount: 2,
       }),
-      expectedArtifactRef: "marginal://plan-v1",
-      reviewedArtifactRef: "marginal://plan-v1",
+      expectedArtifactRef: "files/plan-v1",
+      reviewedArtifactRef: "files/plan-v1",
       expectedArtifactVersion: "1",
       reviewedArtifactVersion: "1",
       mustFixCount: 0,
@@ -488,10 +492,10 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
         completedSpecialists: PLAN_CORE,
         modelsUsed: DEFAULT_MODELS,
         configuredModels: DEFAULT_MODELS,
-        findingsReportRef: "marginal://plan-r5",
+        findingsReportRef: "files/plan-r5",
         reviewerRoster: makeRoster(PLAN_CORE, DEFAULT_MODELS),
-        expectedArtifactRef: "marginal://plan-v5",
-        reviewedArtifactRef: "marginal://plan-v5",
+        expectedArtifactRef: "files/plan-v5",
+        reviewedArtifactRef: "files/plan-v5",
         expectedArtifactVersion: "5",
         reviewedArtifactVersion: "5",
         mustFixCount: 1,
@@ -543,7 +547,7 @@ describe("Dev Feature Lifecycle v2.0.0: playbooks, invariants, humanOnly gates, 
       baseSha: BASE_SHA,
       headSha: HEAD_SHA_2,
       testEvidence: "vitest 21/21 passed",
-      findingsReportRef: "marginal://review-batch-1",
+      findingsReportRef: "files/review-batch-1",
       findingsSummary: "All findings resolved",
       proposedActions: ["git push", "reply to thread PRRT_901"],
       proposedReplies: [
@@ -687,7 +691,7 @@ states:
     }
   });
 
-  it("simulates full v2.0.0 lifecycle: captured wake prompts, custom override context, quiet baseline -> 2 PR feedback batches + drift_detected -> merged", async () => {
+  it("simulates full v3.0.0 lifecycle: captured wake prompts, custom override context, quiet baseline -> 2 PR feedback batches + drift_detected -> merged", async () => {
     const parsedCheck = parseStateMachineYaml(
       fs.readFileSync(path.join(REPO_WORKFLOWS, "dev-feature-lifecycle.yaml"), "utf8"),
     );
@@ -747,6 +751,7 @@ states:
               entryMode: "issue",
               issueRef: "https://github.com/example-org/example-repo/issues/77",
               brief: "Deliver deterministic PR lifecycle with strict schema bounds",
+              reviewOutputInstructions: "Use a PDF for scope and HTML for the plan. Keep reviews concise.",
               planAddOnSpecialists: ["performance"],
               reviewModels: DEFAULT_MODELS,
               monitoringMode: "standalone",
@@ -785,7 +790,7 @@ states:
               resolve(
                 "scoped",
                 {
-                  scopeArtifactRef: "marginal://feature-77-doc#scope",
+                  scopeArtifactRef: "files/scope.pdf",
                   scopeArtifactVersion: "1",
                   scopeSummary: "Scoped feature 77",
                   sourceRequirements: ["Req A: deterministic lifecycle"],
@@ -801,7 +806,7 @@ states:
               resolve(
                 "planned",
                 {
-                  planArtifactRef: "marginal://feature-77-doc#plan",
+                  planArtifactRef: "files/plan.html",
                   planArtifactVersion: "1",
                   planSummary: "Plan v1",
                   repoPath: "/workspace/example-repo",
@@ -819,11 +824,11 @@ states:
                     assignedSpecialists: planSpecialists,
                     completedSpecialists: planSpecialists,
                     modelsUsed: DEFAULT_MODELS,
-                    findingsReportRef: "marginal://feature-77-doc#plan-review",
+                    findingsReportRef: "files/findings.csv",
                     reviewerRoster: makeRoster(planSpecialists, DEFAULT_MODELS),
                     debateRounds: 1,
                     maxThreadFollowups: 1,
-                    reviewedArtifactRef: "marginal://feature-77-doc#plan",
+                    reviewedArtifactRef: "files/plan.html",
                     reviewedArtifactVersion: "1",
                     mustFixCount: 1,
                     shouldFixCount: 0,
@@ -840,11 +845,11 @@ states:
                     assignedSpecialists: planSpecialists,
                     completedSpecialists: planSpecialists,
                     modelsUsed: DEFAULT_MODELS,
-                    findingsReportRef: "marginal://feature-77-doc#plan-review",
+                    findingsReportRef: "files/findings.csv",
                     reviewerRoster: makeRoster(planSpecialists, DEFAULT_MODELS),
                     debateRounds: 1,
                     maxThreadFollowups: 1,
-                    reviewedArtifactRef: "marginal://feature-77-doc#plan",
+                    reviewedArtifactRef: "files/plan.html",
                     reviewedArtifactVersion: "2",
                     mustFixCount: 0,
                     shouldFixCount: 0,
@@ -860,7 +865,7 @@ states:
               resolve(
                 "remediated",
                 {
-                  planArtifactRef: "marginal://feature-77-doc#plan",
+                  planArtifactRef: "files/plan.html",
                   planArtifactVersion: "2",
                   planSummary: "Plan v2 with tightened types",
                   repoPath: "/workspace/example-repo",
@@ -897,7 +902,7 @@ states:
                     assignedSpecialists: IMPL_CORE,
                     completedSpecialists: IMPL_CORE,
                     modelsUsed: DEFAULT_MODELS,
-                    findingsReportRef: "marginal://feature-77-doc#impl-review",
+                    findingsReportRef: "files/implementation-review",
                     reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
                     debateRounds: 1,
                     maxThreadFollowups: 1,
@@ -918,7 +923,7 @@ states:
                     assignedSpecialists: IMPL_CORE,
                     completedSpecialists: IMPL_CORE,
                     modelsUsed: DEFAULT_MODELS,
-                    findingsReportRef: "marginal://feature-77-doc#impl-review",
+                    findingsReportRef: "files/implementation-review",
                     reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
                     debateRounds: 1,
                     maxThreadFollowups: 1,
@@ -939,8 +944,9 @@ states:
               const val = (label: string) => proposal.fields.find((f) => f.label === label)?.value;
               expect(val("Head SHA")).toBe(HEAD_SHA_1);
               expect(val("Base SHA")).toBe(BASE_SHA);
-              expect(val("Shared Document")).toBe("marginal://feature-77-doc");
-              expect(val("Review Report")).toBe("marginal://feature-77-doc#impl-review");
+              expect(val("Scope Artifact")).toBe("files/scope.pdf (version 1)");
+              expect(val("Plan Artifact")).toBe("files/plan.html (version 2)");
+              expect(val("Review Report")).toBe("files/implementation-review");
               resolve("approve_publish", {}, "user");
               break;
             }
@@ -1023,7 +1029,7 @@ states:
                   assignedSpecialists: IMPL_CORE,
                   completedSpecialists: IMPL_CORE,
                   modelsUsed: DEFAULT_MODELS,
-                  findingsReportRef: "marginal://feature-77-doc#pr-review",
+                  findingsReportRef: "files/feedback.json",
                   reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
                   debateRounds: 1,
                   maxThreadFollowups: 1,
@@ -1090,6 +1096,14 @@ states:
       expect(publishCalls).toBe(2);
 
       // Assert actual captured wake prompts delivered real contextual data
+      for (const stage of ["scoping", "implementation_planning", "plan_remediation",
+        "plan_moderated_review", "impl_moderated_review", "pr_feedback_moderated_review"]) {
+        const prompts = capturedWakePrompts.get(stage) ?? [];
+        expect(prompts.length).toBeGreaterThan(0);
+        for (const prompt of prompts) {
+          expect(prompt).toContain('"reviewOutputInstructions": "Use a PDF for scope and HTML for the plan. Keep reviews concise."');
+        }
+      }
       const scopingPrompt = capturedWakePrompts.get("scoping")?.[0] ?? "";
       expect(scopingPrompt).toContain("Custom operator scoping instruction");
       expect(scopingPrompt).toContain("## Stage Context (Untrusted Data)");
@@ -1098,14 +1112,14 @@ states:
       expect(scopingPrompt).toContain("Deliver deterministic PR lifecycle with strict schema bounds");
 
       const planningPrompt = capturedWakePrompts.get("implementation_planning")?.[0] ?? "";
-      expect(planningPrompt).toContain("marginal://feature-77-doc#scope");
+      expect(planningPrompt).toContain("files/scope.pdf");
       expect(planningPrompt).toContain("Keep Req A strict during planning.");
       expect(planningPrompt).toContain("Req A: deterministic lifecycle");
 
       const planReviewPrompts = capturedWakePrompts.get("plan_moderated_review") ?? [];
-      expect(planReviewPrompts[0]).toContain("marginal://feature-77-doc#plan");
+      expect(planReviewPrompts[0]).toContain("files/plan.html");
       expect(planReviewPrompts[0]).toContain("performance");
-      expect(planReviewPrompts[1]).toContain("marginal://feature-77-doc#plan");
+      expect(planReviewPrompts[1]).toContain("files/plan.html");
       expect(planReviewPrompts[1]).toContain("Tighten boundary type in plan v1");
 
       // Verify quiet baseline persisted real fingerprint and two PR feedback batches have isolated ledgers
@@ -1530,7 +1544,7 @@ states:
                 assignedSpecialists: IMPL_CORE,
                 completedSpecialists: IMPL_CORE,
                 modelsUsed: DEFAULT_MODELS,
-                findingsReportRef: "marginal://existing-impl-doc#impl-review",
+                findingsReportRef: "files/existing-impl-doc#impl-review",
                 reviewerRoster: makeRoster(IMPL_CORE, DEFAULT_MODELS),
                 debateRounds: 1,
                 maxThreadFollowups: 1,
@@ -1672,13 +1686,13 @@ states:
         true,
       );
 
-      // 4) Runtime seeding from workflow-seeds/ archives stock v1.0.0, upgrades to v2.0.0, and keeps custom YAML intact
+      // 4) Runtime seeding from workflow-seeds/ archives stock v1.0.0, upgrades to v3.0.0, and keeps custom YAML intact
       const catalog = new WorkflowCatalog({
         globalDir: liveWorkflowsDir,
         legacyBundledDigests: new Set([stockV100Digest]),
       });
       catalog.seedBundledWorkflows(assets.bundledWorkflowsDir);
-      expect(catalog.get("dev-feature-lifecycle")?.version).toBe("2.0.0");
+      expect(catalog.get("dev-feature-lifecycle")?.version).toBe("3.0.0");
       expect(catalog.get("pr-review-watch")?.description).toContain("User-customized PR watch");
       const revDir = path.join(liveWorkflowsDir, "revisions", "dev-feature-lifecycle");
       expect(fs.existsSync(revDir)).toBe(true);
@@ -1688,120 +1702,11 @@ states:
     }
   }, 60_000);
 
-  it("enforces report placement contract: Auto/Markdown/Marginal, shared evolving doc identity, explicit destination without silent fallback, per-stage overrides, and gate card section surfacing", () => {
-    // 1) Named Markdown doc across all stages
-    const mdPlan = resolveArtifactPlacementPlan({
-      reportDestination: "markdown",
-      reportFileName: "feature-77-lifecycle.md",
-    });
-    expect(mdPlan.ok).toBe(true);
-    if (!mdPlan.ok) return;
-    expect(mdPlan.plan.slots.scope.destination).toBe("markdown");
-    expect(mdPlan.plan.slots.planReview.sharedDocGroup).toBe("primary");
-    expect(mdPlan.plan.slots.planReview.section).toBe("Plan Review");
-
-    // Reject path traversal and conflicting Marginal/Markdown hints
-    expect(
-      resolveArtifactPlacementPlan({ reportDestination: "markdown", reportFileName: "../escape.md" }).ok,
-    ).toBe(false);
-    expect(
-      resolveArtifactPlacementPlan({
-        reportDestination: "markdown",
-        marginalDocumentId: "doc-123",
-      }).ok,
-    ).toBe(false);
-    expect(
-      resolveArtifactPlacementPlan({
-        reportDestination: "marginal",
-        reportFileName: "conflict.md",
-      }).ok,
-    ).toBe(false);
-
-    // 2) Explicit Marginal + per-stage Markdown override for implReview
-    const splitPlan = resolveArtifactPlacementPlan({
-      reportDestination: "marginal",
-      marginalDocumentTitle: "Issue 77 Spec, Plan & Reviews",
-      artifactDestinations: {
-        implReview: { destination: "markdown", fileName: "issue-77-impl-review.md" },
-      },
-    });
-    expect(splitPlan.ok).toBe(true);
-    if (!splitPlan.ok) return;
-    expect(splitPlan.plan.slots.scope.sharedDocGroup).toBe("primary");
-    expect(splitPlan.plan.slots.plan.sharedDocGroup).toBe("primary");
-    expect(splitPlan.plan.slots.implReview.destination).toBe("markdown");
-    expect(splitPlan.plan.slots.implReview.sharedDocGroup).toBe("markdown:issue-77-impl-review.md");
-
-    // Explicit Marginal rejects Markdown fallback and external HTTP URLs
-    const badFallback = validateArtifactPlacementRef({
-      slot: "scope",
-      artifactRef: "files/issue-77.md",
-      placementPlan: splitPlan.plan,
-    });
-    expect(badFallback.ok).toBe(false);
-    const badExternal = validateArtifactPlacementRef({
-      slot: "scope",
-      artifactRef: "https://example.com/public-report.md",
-      placementPlan: splitPlan.plan,
-    });
-    expect(badExternal.ok).toBe(false);
-
-    // Pin primary Marginal doc at scope, then require same base URI for plan & planReview, while allowing independent Markdown for implReview
-    const pinnedScope = validateArtifactPlacementRef({
-      slot: "scope",
-      artifactRef: "marginal://issue-77#scope",
-      placementPlan: splitPlan.plan,
-    });
-    expect(pinnedScope.ok).toBe(true);
-    if (!pinnedScope.ok) return;
-    expect(pinnedScope.pinnedSharedDocRef).toBe("marginal://issue-77");
-
-    const driftPlan = validateArtifactPlacementRef({
-      slot: "plan",
-      artifactRef: "marginal://different-doc#plan",
-      placementPlan: splitPlan.plan,
-      pinnedSharedDocRef: pinnedScope.pinnedSharedDocRef,
-    });
-    expect(driftPlan.ok).toBe(false);
-
-    const sameDocPlan = validateArtifactPlacementRef({
-      slot: "plan",
-      artifactRef: "marginal://issue-77#implementation-plan",
-      placementPlan: splitPlan.plan,
-      pinnedSharedDocRef: pinnedScope.pinnedSharedDocRef,
-    });
-    expect(sameDocPlan.ok).toBe(true);
-
-    const splitImpl = validateArtifactPlacementRef({
-      slot: "implReview",
-      artifactRef: "files/issue-77-impl-review.md#implementation-review",
-      placementPlan: splitPlan.plan,
-      pinnedSharedDocRef: pinnedScope.pinnedSharedDocRef,
-    });
-    expect(splitImpl.ok).toBe(true);
-    if (splitImpl.ok) {
-      expect(splitImpl.pinnedSharedDocRef).toBe("marginal://issue-77");
+  it("rejects missing, remote and fragment-only evidence while preserving local references", () => {
+    for (const ref of [" ", "#review", "https://example.org/report.pdf", "//host/share", "\\\\host\\share", "ftp://host/report", "../outside", "file\nother"]) {
+      expect(parseEvidenceRef(ref)).toBeUndefined();
     }
-
-    // Gate card surfaces report destination, shared document, and explicit section names
-    const proposal = extractGateProposal({
-      reportDestination: "marginal",
-      pinnedSharedDocRef: "marginal://issue-77",
-      scopeArtifactRef: "marginal://issue-77",
-      scopeArtifactVersion: "1",
-      scopeArtifactSection: "Scope & Requirements",
-      planArtifactRef: "marginal://issue-77",
-      planArtifactVersion: "2",
-      planArtifactSection: "Implementation Plan",
-      findingsReportRef: "marginal://issue-77",
-      findingsReportSection: "Plan Review",
-    });
-    const byLabel = (label: string) => proposal.fields.find((f) => f.label === label)?.value;
-    expect(byLabel("Report Destination")).toBe("marginal");
-    expect(byLabel("Shared Document")).toBe("marginal://issue-77");
-    expect(byLabel("Scope Artifact")).toBe("marginal://issue-77 § Scope & Requirements (v1)");
-    expect(byLabel("Plan Artifact")).toBe("marginal://issue-77 § Implementation Plan (v2)");
-    expect(byLabel("Review Report")).toBe("marginal://issue-77 § Plan Review");
+    expect(parseEvidenceRef("C:\\reviews\\draft#2")).toBe("C:\\reviews\\draft#2");
   });
 
   it("assembles self-contained remote reviewer briefs in get_playbook with no relative file links and rejects non-specialist IDs", () => {
@@ -1879,8 +1784,7 @@ states:
               brief: "Add durable authoring templates to Loadmaster lifecycle runs",
               repoPath: "/workspace/loadmaster",
               baseBranch: "main",
-              reportDestination: "markdown",
-              reportFileName: "authoring-feature.md",
+              reviewOutputInstructions: "Keep it brief.",
               reviewModels: DEFAULT_MODELS,
             },
             stageInstructionOverrides: {
@@ -1985,12 +1889,12 @@ states:
       }
 
       // 1. Both initial scoping and revised scoping receive the complete untruncated scope-doc template
-      //    outside <untrusted-data> while retaining custom stageInstructionOverrides and reportDestination.
+      //    outside <untrusted-data> while retaining custom stageInstructionOverrides and presentation preferences.
       const scopingPrompts = capturedPrompts.get("scoping") ?? [];
       expect(scopingPrompts.length).toBe(2);
       for (const p of scopingPrompts) {
         expect(p).toContain("Custom scoping override: keep scope tight to Loadmaster playbooks.");
-        expect(p).toContain('"destination": "markdown"');
+        expect(p).toContain('"reviewOutputInstructions": "Keep it brief."');
         expect(p).toContain("## Bundled Authoring Guide (Trusted Workflow Guidance): scope-doc");
         expect(p).toContain("## 10. Scope Deviation Log");
         expect(p).toContain("## 4. Adapting Across Output Formats");
@@ -2007,6 +1911,7 @@ states:
         const prompts = capturedPrompts.get(stage) ?? [];
         expect(prompts.length).toBe(1);
         const p = prompts[0]!;
+        expect(p).toContain('"reviewOutputInstructions": "Keep it brief."');
         expect(p).toContain("## Bundled Authoring Guide (Trusted Workflow Guidance): impl-plan");
         expect(p).toContain("## 6. Invariant Test Matrix & Live Verification");
         expect(p).toContain("## 8. Review & Plan Revision Log");
@@ -2042,7 +1947,7 @@ states:
     }
   }, 60_000);
 
-  it("resolves nested $ref outputSchemas in captured wake prompts, delivers impl-plan + placement to plan_escalation_remediate, and marks non-skipped scope/plan gates humanOnly", async () => {
+  it("resolves nested $ref outputSchemas in captured wake prompts, delivers impl-plan + preferences to plan_escalation_remediate, and marks non-skipped scope/plan gates humanOnly", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lm-v2-recheck-1-"));
     try {
       const catalog = new WorkflowCatalog({ globalDir: REPO_WORKFLOWS });
@@ -2072,8 +1977,7 @@ states:
               brief: "Verify resolved wake schemas, plan escalation rework, and humanOnly scope/plan gates",
               repoPath: "/workspace/loadmaster",
               baseBranch: "main",
-              reportDestination: "markdown",
-              reportFileName: "plan-reset.md",
+              reviewOutputInstructions: "Use files/plan-reset.md for the plan. Include risks first.",
               reviewModels: DEFAULT_MODELS,
             },
             traceStore,
@@ -2208,12 +2112,12 @@ states:
       expect(planReviewPrompt).toContain('"replacedCount"');
       expect(JSON.stringify(gateSchemas.get("plan_moderated_review"))).not.toContain('"$ref"');
 
-      // 3) plan_escalation_remediate must receive complete impl-plan + TDD guide + placement + pinnedSharedDocRef
+      // 3) plan_escalation_remediate must receive complete impl-plan + TDD guide + presentation preferences
       const escalationPrompt = (capturedPrompts.get("plan_escalation_remediate") ?? [])[0]!;
       expect(escalationPrompt).toContain("## Bundled Authoring Guide (Trusted Workflow Guidance): impl-plan");
       expect(escalationPrompt).toContain("## 6. Invariant Test Matrix & Live Verification");
       expect(escalationPrompt).toContain("## Bundled Reference: Type-Driven Development Guide");
-      expect(escalationPrompt).toContain('"destination": "markdown"');
+      expect(escalationPrompt).toContain("Use files/plan-reset.md for the plan. Include risks first.");
       expect(escalationPrompt).toContain("files/plan-reset.md");
       expect(escalationPrompt).toContain("Restructure boundary types in Phase 2.");
       expect(
@@ -2473,7 +2377,7 @@ states:
     }
   }, 60_000);
 
-  it("preserves standalone poll cursor across transient failures (including baseline) and isolates PR feedback batch findings/roster while keeping shared document history", async () => {
+  it("preserves standalone poll cursor across transient failures (including baseline) and isolates PR feedback batch findings/roster while keeping output preferences", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lm-v2-recheck-3-"));
     try {
       const catalog = new WorkflowCatalog({ globalDir: REPO_WORKFLOWS });
@@ -2570,8 +2474,7 @@ states:
               repoPath: "/workspace/example-repo",
               branch: "feat/batch-iso",
               baseBranch: "main",
-              reportDestination: "markdown",
-              reportFileName: "pr-batches.md",
+              reviewOutputInstructions: "Save PR findings as a local spreadsheet.",
               reviewModels: DEFAULT_MODELS,
             },
             traceStore,
@@ -2646,7 +2549,7 @@ states:
                   assignedSpecialists: IMPL_CORE,
                   completedSpecialists: IMPL_CORE,
                   modelsUsed: DEFAULT_MODELS,
-                  findingsReportRef: "files/pr-batches.md#pr-review",
+                  findingsReportRef: `files/batch-${batchNum}.xlsx`,
                   reviewerRoster: IMPL_CORE.map((s, idx) => ({
                     specialist: s,
                     reviewerId: `batch1-reviewer-${idx}`,
@@ -2673,7 +2576,7 @@ states:
                   assignedSpecialists: IMPL_CORE,
                   completedSpecialists: IMPL_CORE,
                   modelsUsed: DEFAULT_MODELS,
-                  findingsReportRef: "files/pr-batches.md#pr-review",
+                  findingsReportRef: `files/batch-${batchNum}.xlsx`,
                   reviewerRoster: IMPL_CORE.map((s, idx) => ({
                     specialist: s,
                     reviewerId: `batch2-reviewer-${idx}`,
@@ -2737,15 +2640,19 @@ states:
       expect(remPrompts[1]).toContain("batch1-reviewer-0");
 
       // 3) Batch #2 initial remediation and review MUST NOT leak Batch #1 findings or reviewer roster,
-      //    while still preserving priorPinnedSharedDocRef ("files/pr-batches.md")!
+      //    while preserving the operator’s presentation preferences.
       expect(remPrompts[2]).not.toContain("BATCH1_SECRET_FINDING");
       expect(remPrompts[2]).not.toContain("batch1-reviewer-0");
 
       const revPrompts = capturedPrompts.get("pr_feedback_moderated_review") ?? [];
       expect(revPrompts.length).toBe(3); // Batch 1 pass 1, Batch 1 pass 2, Batch 2 pass 1
+      expect(revPrompts[1]).toContain("files/batch-1.xlsx");
       expect(revPrompts[2]).not.toContain("BATCH1_SECRET_FINDING");
       expect(revPrompts[2]).not.toContain("batch1-reviewer-0");
-      expect(revPrompts[2]).toContain('"priorPinnedSharedDocRef": "files/pr-batches.md"');
+      expect(revPrompts[2]).not.toContain("batch-1.xlsx");
+      for (const prompt of revPrompts) {
+        expect(prompt).toContain("Save PR findings as a local spreadsheet.");
+      }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -2782,9 +2689,8 @@ states:
       expect("modelPool" in baseDefaults).toBe(false);
       expect("issueUrl" in baseDefaults).toBe(false);
       expect("roughIdea" in baseDefaults).toBe(false);
-      expect("artifactDestinations" in baseDefaults).toBe(false);
+      expect("reviewOutputInstructions" in baseDefaults).toBe(false);
       expect(baseDefaults.baseBranch).toBe("main");
-      expect(baseDefaults.reportDestination).toBe("auto");
       expect(baseDefaults.prWatchPollMinutes).toBe(30);
       expect(hasMissingRequiredValues(schema, baseDefaults)).toBe(false);
       expect(getSchemaNumericErrors(schema, baseDefaults)).toEqual({});
@@ -2837,16 +2743,18 @@ states:
       );
       expect(issueRun.intakeOutcome).toBe("issue");
       expect(issueRun.intakeOutput?.entryMode).toBe("issue");
+      expect(issueRun.intakeOutput).not.toHaveProperty("reviewOutputInstructions");
       expect(issueRun.intakeOutput?.reviewModels).toEqual(DEFAULT_MODELS);
       expect(issueRun.nextState).toBe("scoping");
 
       // 2) Ordinary UI launch with just a brief (infers roughIdea)
       const briefRun = await runRealIntake(
-        { ...baseDefaults, brief: "Add bounded retry backoff to the worker queue" },
+        { ...baseDefaults, brief: "Add bounded retry backoff to the worker queue", reviewOutputInstructions: "   " },
         "brief",
       );
       expect(briefRun.intakeOutcome).toBe("rough_idea");
       expect(briefRun.intakeOutput?.entryMode).toBe("roughIdea");
+      expect(briefRun.intakeOutput).not.toHaveProperty("reviewOutputInstructions");
       expect(briefRun.intakeOutput?.reviewModels).toEqual(DEFAULT_MODELS);
       expect(briefRun.nextState).toBe("scoping");
 

@@ -2,7 +2,7 @@
 
 > **Guide Overview & Operating Contract**
 >
-> This guide and template govern how to investigate, reason through, and author a **Scope Document**—either collaboratively with a human or autonomously inside a workflow stage—across any requested output format (Markdown file, Word document, webpage, wiki page, or interactive canvas such as Marginal). Read the full guide for boundary principles, operating rules, the annotated template, and format-specific guidance.
+> This guide and template govern how to investigate, reason through, and author a **Scope Document**—either collaboratively with a human or autonomously inside a workflow stage—across any requested output format. Read the full guide for boundary principles, operating rules, the annotated template, and format-specific guidance.
 
 ## 1. Purpose & Boundary of a Scope Document
 
@@ -18,7 +18,7 @@ Nodes:
 - `intake` (process): Capture Verbatim Intent — Record the user's exact request, linked issue or ticket claims, and stated constraints verbatim before summarizing.
 - `ground` (process): Ground in Repo & Docs — Read repository docs and entry-point code first. Verify current behavior, shared flags, trust boundaries, and latent edge-case bugs with file and line citations.
 - `mode` (decision): Check Authoring Mode — Determine whether the user requested interactive collaboration or unattended/autonomous execution.
-- `collab_draft` (process): Collaborative: Publish Early Skeleton — Write verified behavior, clear boundaries, and concrete option tradeoffs in the shared draft so the user has a tangible artifact to react to.
+- `collab_draft` (process): Collaborative: Show an Early Draft — Present verified behavior, clear boundaries, and concrete option tradeoffs locally for user feedback.
 - `collab_ask` (process): Batch Real Forks & Ask the User — Ask the user focused, structured questions for genuine product or boundary tradeoffs, supplying criteria and a recommended default.
 - `auto_check` (decision): Autonomous: Hard Blocker? — Check whether contradictory requirements, missing credentials/access, or unauthorized external mutations prevent any defensible scope.
 - `auto_block` (terminal): Stop & Report Exact Blocker — Surface the concrete blocker, what was verified so far, and the single decision needed to resume.
@@ -44,13 +44,13 @@ Two failure modes commonly undermine scoping: asking vague questions that the co
 
 ### 2.1 Operating Modes
 
-- **Collaborative Mode** *(default when working interactively with a human)*: Inspect the codebase first, publish a grounded initial draft early in the requested output format, and ask the user to resolve genuine product, boundary, or compatibility forks. Present concrete options, evaluation criteria, and your recommended default. Fold answers into *Confirmed Decisions* and re-read the latest draft before editing so human revisions stay intact.
+- **Collaborative Mode** *(default when working interactively with a human)*: Inspect the codebase first, show an early draft locally, and ask the user to resolve genuine product, boundary, or compatibility forks. Present concrete options, evaluation criteria, and your recommended default. Fold answers into *Confirmed Decisions* and re-read the latest draft before editing so human revisions stay intact.
 - **Autonomous Mode** *(when instructed to write solo, unattended, or inside an automated workflow stage)*: Answer empirical questions from repository docs, code, and issue history. When multiple defensible scope boundaries exist, evaluate serious options against explicit criteria, adopt your recommended default, and record the choice, rationale, blast radius, and reversibility under *Recorded Assumptions & Default Decisions*. Stop only for missing access, directly contradictory user instructions, or an irreversible external action.
 
 | Dimension | Collaborative Mode (With Human) | Autonomous Mode (Solo / Workflow Stage) |
 |---|---|---|
 | **Codebase investigation** | Inspect docs and code *before* asking questions so every question surfaces real couplings and verified options. | Inspect docs, code, and issue history thoroughly to answer every empirical question directly from evidence. |
-| **Ambiguity & tradeoffs** | Publish a grounded first pass, then batch genuine scope forks and ask the user with options, criteria, and a recommended default. | Compare serious options against named criteria, adopt the recommended default, and log the assumption, blast radius, and reversibility. |
+| **Ambiguity & tradeoffs** | Show a grounded first pass locally, then batch genuine scope forks and ask the user with options, criteria, and a recommended default. | Compare serious options against named criteria, adopt the recommended default, and log the assumption, blast radius, and reversibility. |
 | **Compatibility questions** | Ask the user before retaining an alias, shim, or fallback when a contract is uncertain. | Retain legacy paths only when a named contract is verified in code or docs; otherwise scope clean deletion and flag any uncertainty. |
 | **Draft & revision hygiene** | Share an early grounded draft, apply targeted updates, and re-read the latest document before editing so human revisions stay intact. | Produce a complete, self-contained document with zero unresolved placeholders and an empty *Open Questions* list unless blocked. |
 | **Stopping condition** | Converge until *Open Questions* are resolved into *Confirmed Decisions* and the user approves the boundary. | Proceed to completion; halt only on missing access, contradictory user mandates, or unauthorized external side effects. |
@@ -76,7 +76,7 @@ Two failure modes commonly undermine scoping: asking vague questions that the co
 
 Scale the template to the size of the work. A tight internal bug fix typically needs Sections 1, 2, 4, 5, and 8 (omitting User Stories, Non-Functional Requirements, and Tradeoffs when they add no signal); user-facing features, operational workflows, API/auth changes, and staged rollouts include Sections 3, 6, and 7 as applicable.
 
-*Scope Document Markdown Template*
+*Scope Document Content Example*
 
 ```markdown
 # Scope: <Concise Feature, Fix, or Capability Title>
@@ -158,13 +158,6 @@ Scale the template to the size of the work. A tight internal bug fix typically n
 - *None recorded yet.*
 ```
 
-## 4. Adapting Across Output Formats (Markdown, Docs, Webpages & Canvases)
+## 4. Adapting Across Output Formats
 
-The Scope Document's structure and evidentiary bar apply regardless of where the artifact lives; adapt presentation details to match the requested output medium:
-
-| Requested Format | How to Present Core Scope Elements |
-|---|---|
-| **Markdown / Repo File** | Use blockquotes for verbatim requirements, `path/to/file#Lstart-Lend` references for verified behavior, Markdown tables for option tradeoffs, and task checkboxes for acceptance evidence. |
-| **Word / Rich Document** | Open with a highlighted recommendation callout box, place verbatim asks in styled quote blocks, use clean comparison tables for tradeoffs, and keep section headings scannable for stakeholders. |
-| **Webpage / HTML** | Lead with a concise summary banner (scope boundary + affected repos), render decision or eligibility gates as a visual flow diagram, and group deferred items and acceptance checks clearly. |
-| **Collaborative Canvas / Live Doc** | Publish sections incrementally so the reviewer can react early, include one visual diagram where gating or state transitions matter, and re-read the current document state before applying targeted edits so inline human changes remain intact. |
+Use any supplied presentation preferences and choose suitable details for the rest. Adapt the examples to the work and audience. Keep evidence local and easy to revisit. Verify the reference and version, including all parts if the work spans multiple items. Preserve prior decisions and user edits. Presentation preferences never authorize external publication.

@@ -24075,7 +24075,7 @@ var BUILTIN_ACTION_SPECS = [
   },
   {
     name: "lifecycle.prepare_intake",
-    description: "Validates dev-feature-lifecycle entryMode (issue/roughIdea/existingImpl/existingPr), enforces internal-only skipGates (scope/plan), records anti-spec-anchoring provenance, and validates review models and monitoring mode.",
+    description: "Validates lifecycle entry, internal-only skipGates (scope/plan), review models and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -24094,26 +24094,21 @@ var BUILTIN_ACTION_SPECS = [
         monitoringMode: { type: "string", enum: ["standalone", "portfolio"] },
         portfolioCoordinatorSessionId: { type: "string" },
         portfolioRunId: { type: "string" },
-        reportDestination: { type: "string", enum: ["auto", "markdown", "marginal"] },
-        reportFileName: { type: "string" },
-        marginalDocumentId: { type: "string" },
-        marginalDocumentTitle: { type: "string" },
-        artifactDestinations: { type: "object" }
+        reviewOutputInstructions: { type: ["string", "null"], maxLength: 3e3 }
       }
     },
     outcomes: ["issue", "rough_idea", "existing_impl", "existing_pr", "failure"]
   },
   {
     name: "lifecycle.pin_document",
-    description: "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, shared evolving document identity) and returns pinned document/section metadata.",
+    description: "Validates and pins a local scope or plan evidence reference and its version for review.",
     inputSchema: {
       type: "object",
-      required: ["slot", "artifactRef"],
+      required: ["slot", "artifactRef", "artifactVersion"],
       properties: {
-        slot: { type: "string", enum: ["scope", "plan", "planReview", "implReview", "prReview"] },
-        artifactRef: { type: "string" },
-        artifactPlacement: { type: "object" },
-        pinnedSharedDocRef: { type: "string" }
+        slot: { type: "string", enum: ["scope", "plan"] },
+        artifactRef: { type: "string", minLength: 1 },
+        artifactVersion: { type: "string", minLength: 1 }
       }
     },
     outcomes: ["ok", "failure"]
@@ -24146,7 +24141,7 @@ var BUILTIN_ACTION_SPECS = [
     description: "Deterministic code-enforced verdict evaluator for owning-session moderated reviews: enforces core roster coverage, <=10 panel cap, non-Anthropic pool, debate bounds, revision pinning / stale-signoff invalidation, incomplete-panel never-clean, and 5-review / 4-remediation caps.",
     inputSchema: {
       type: "object",
-      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed"],
+      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed", "findingsReportRef", "reviewerRoster"],
       properties: {
         phase: { type: "string", enum: ["plan", "impl", "pr_feedback"] },
         batchId: { type: "string" },
@@ -24166,7 +24161,10 @@ var BUILTIN_ACTION_SPECS = [
         reviewedHeadSha: { type: "string" },
         expectedArtifactRef: { type: "string" },
         reviewedArtifactRef: { type: "string" },
-        findingsReportRef: { type: "string" },
+        expectedArtifactVersion: { type: "string" },
+        reviewedArtifactVersion: { type: "string" },
+        findingsReportRef: { type: "string", minLength: 1, description: "Verified local evidence path or identifier." },
+        reviewerRoster: { type: "array" },
         findingsSummary: { type: "string" },
         dissentSummary: { type: "string" }
       }
@@ -24233,19 +24231,9 @@ var AUTHORING_PLAYBOOK_SET = new Set(AUTHORING_PLAYBOOK_IDS);
 var ENTRY_MODES = ["issue", "roughIdea", "existingImpl", "existingPr"];
 var SKIPPABLE_GATES = ["scope", "plan"];
 var MONITORING_MODES = ["standalone", "portfolio"];
-var REPORT_DESTINATIONS = ["auto", "markdown", "marginal"];
-var ARTIFACT_SLOTS = [
-  "scope",
-  "plan",
-  "planReview",
-  "implReview",
-  "prReview"
-];
 var ENTRY_MODE_SET = new Set(ENTRY_MODES);
 var SKIPPABLE_GATE_SET = new Set(SKIPPABLE_GATES);
 var MONITORING_MODE_SET = new Set(MONITORING_MODES);
-var REPORT_DESTINATION_SET = new Set(REPORT_DESTINATIONS);
-var ARTIFACT_SLOT_SET = new Set(ARTIFACT_SLOTS);
 
 // src/storage/catalog.ts
 import { createHash, randomBytes } from "node:crypto";

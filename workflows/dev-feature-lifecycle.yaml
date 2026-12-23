@@ -3,7 +3,7 @@ kind: StateMachine
 metadata:
   name: dev-feature-lifecycle
   title: Agent Implementation Lifecycle
-  version: "2.0.0"
+  version: "3.0.0"
   description: >-
     End-to-end feature delivery workflow for a developer shipping from a GitHub
     issue, rough idea, existing branch, or existing pull request. Guides scoping
@@ -16,6 +16,7 @@ metadata:
 inputs:
   schema:
     type: object
+    additionalProperties: false
     properties:
       entryMode:
         type: string
@@ -124,28 +125,11 @@ inputs:
         default: 30
         minimum: 0.25
         maximum: 1440
-      reportDestination:
+      reviewOutputInstructions:
         type: string
-        title: Report Destination
-        enum: ["auto", "markdown", "marginal"]
-        default: auto
-        description: Where to keep the evolving lifecycle document (Scope, Plan, and Review sections). Auto uses local Marginal when available, otherwise a durable Markdown file in the owning session's files area. Explicit "marginal" never silently falls back to Markdown.
-      reportFileName:
-        type: string
-        title: Markdown Report File Name
-        description: Optional named Markdown file (e.g. "feature-77-lifecycle.md") in the owning session's files area when using Markdown or Auto.
-      marginalDocumentId:
-        type: string
-        title: Marginal Document ID
-        description: Optional existing Marginal document ID to reuse across all stages of this run.
-      marginalDocumentTitle:
-        type: string
-        title: Marginal Document Title
-        description: Optional Marginal document title to create/find and reuse across all stages of this run.
-      artifactDestinations:
-        type: object
-        title: Per-Stage Report Destinations (Optional)
-        description: Optional per-slot overrides keyed by scope, plan, planReview, implReview, or prReview (string "auto"|"markdown"|"marginal" or object with destination/fileName/marginalDocumentId/marginalDocumentTitle/section).
+        title: Review Output Instructions (Optional)
+        maxLength: 3000
+        description: Describe any preferences for scope, plan or review outputs, including stage-specific details. Leave blank for the session to choose. Evidence stays local; this never authorizes publication.
 
 schemas:
   FullSha:
@@ -354,11 +338,7 @@ states:
       portfolioCoordinatorSessionId: { $bind: "/inputs/portfolioCoordinatorSessionId" }
       portfolioRunId: { $bind: "/inputs/portfolioRunId" }
       prWatchPollMinutes: { $bind: "/inputs/prWatchPollMinutes" }
-      reportDestination: { $bind: "/inputs/reportDestination" }
-      reportFileName: { $bind: "/inputs/reportFileName" }
-      marginalDocumentId: { $bind: "/inputs/marginalDocumentId" }
-      marginalDocumentTitle: { $bind: "/inputs/marginalDocumentTitle" }
-      artifactDestinations: { $bind: "/inputs/artifactDestinations" }
+      reviewOutputInstructions: { $bind: "/inputs/reviewOutputInstructions" }
     transitions:
       issue: scoping
       rough_idea: scoping
@@ -372,10 +352,13 @@ states:
   scoping:
     type: session_task
     title: Scope Feature & Capture Durable Scope Doc
-    description: Owning session scopes requirements vs assumptions using scope-doc conventions and saves a durable versioned scope artifact (Marginal locally when available, or durable workspace/issue artifact).
+    description: Owning session scopes requirements vs assumptions using scope-doc conventions and saves a durable versioned scope artifact.
     stage: { id: scoping, label: Scoping, order: 2 }
     authoringPlaybook: scope-doc
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
+      priorScopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
+      priorScopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
       entryMode: { $bind: "/states/intake/output/entryMode" }
       issueRef: { $bind: "/states/intake/output/issueRef" }
       brief: { $bind: "/states/intake/output/brief" }
@@ -383,18 +366,16 @@ states:
       branch: { $bind: "/states/intake/output/branch" }
       baseBranch: { $bind: "/states/intake/output/baseBranch" }
       gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
       checkpointNote: { $bind: "/input/checkpointNote" }
     instructions: |
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
       You are the feature coordinator/owner for this lifecycle run.
       Using the untrusted Stage Context below and the bundled `scope-doc` authoring guide & annotated template delivered in this prompt, read the issue or feature brief (plus any linked issue artifacts and repo docs if a repository is confirmed).
-      Produce a durable, versioned Scope Document following the bundled `scope-doc` guide:
+      Produce durable, versioned scope evidence following the bundled `scope-doc` guide:
       - Separate confirmed source requirements from open assumptions and out-of-scope boundaries, and update the Scope Deviation Log when revising.
       - Record human decisions and any feedback from `Prior Review Gate Note`.
-      - Write/update the `scope` section (`Scope & Requirements`) using `artifactPlacement.slots.scope` (and reuse `pinnedSharedDocRef` if already established) via available tools (local Marginal or session `files/` Markdown file), verify the saved reference before completing, and preserve any user edits. Do NOT copy the authoring guide prose into the human-facing document.
+      - Verify `scopeArtifactRef` and `scopeArtifactVersion` after saving. Preserve user edits and omit guide prose.
       - If delegating scope authoring/revision to a remote session, include the full bundled `scope-doc` guide inline so the remote author has zero dependency on local skills or Loadmaster.
-      - If `artifactPlacement.slots.scope.destination` is explicitly `"marginal"` and you are running on a remote host without local Marginal, relay the document write through the local coordinator when available or fail/block for that handoff — NEVER silently switch to Markdown.
       - Scoping may run in a standalone chat; confirm target repo/worktree before code work begins.
     outputSchema:
       type: object
@@ -425,11 +406,7 @@ states:
     with:
       slot: scope
       artifactRef: { $bind: "/states/scoping/output/scopeArtifactRef" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
-      reportDestination: { $bind: "/states/intake/output/reportDestination" }
-      scopeArtifactRef: { $bind: "/states/scoping/output/scopeArtifactRef" }
-      scopeArtifactVersion: { $bind: "/states/scoping/output/scopeArtifactVersion" }
+      artifactVersion: { $bind: "/states/scoping/output/scopeArtifactVersion" }
       scopeSummary: { $bind: "/states/scoping/output/scopeSummary" }
       sourceRequirements: { $bind: "/states/scoping/output/sourceRequirements" }
       openAssumptions: { $bind: "/states/scoping/output/openAssumptions" }
@@ -479,6 +456,7 @@ states:
     stage: { id: planning, label: Planning, order: 4 }
     authoringPlaybook: impl-plan
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
       scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
       scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
       scopeSummary: { $bind: "/states/scope_anchor/output/scopeSummary" }
@@ -489,17 +467,15 @@ states:
       branch: { $bind: "/states/scope_anchor/output/branch" }
       baseBranch: { $bind: "/states/scope_anchor/output/baseBranch" }
       gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
       checkpointNote: { $bind: "/input/checkpointNote" }
     instructions: |
-      Produce a durable, versioned Implementation Plan following the bundled `impl-plan` authoring guide, annotated template, and inlined `type-driven-development` reference delivered in this prompt.
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
+      Produce a durable, versioned implementation plan following the bundled `impl-plan` authoring guide, annotated template, and inlined `type-driven-development` reference delivered in this prompt.
       - Confirm target repo/worktree and base branch, and perform repository toolchain preflight (package manager, build, typecheck, test commands).
       - Design explicit domain types, trust boundaries, exhaustive matching, legacy-path deletions, phased slices, and an Invariant Test Matrix (focused invariants rather than coverage chasing).
       - If `gateProvenance.scopeSkipped` is true, actively challenge unapproved scope assumptions against the codebase and source requirements.
-      - Write/update the `plan` section (`Implementation Plan`) using `artifactPlacement.slots.plan` and reusing `pinnedSharedDocRef` when in the primary shared document. Verify the saved reference before completing and preserve prior sections and user edits. Do NOT copy the authoring guide prose into the human-facing document, and do NOT trigger a separate parallel review from inside this planning stage (the workflow routes to `plan_moderated_review`).
+      - Verify `planArtifactRef` and `planArtifactVersion` after saving. Preserve approved scope and user edits. Omit guide prose and leave review to `plan_moderated_review`.
       - If delegating plan authorship to a remote session, include the full bundled `impl-plan` + `type-driven-development` guide inline so the remote author has zero dependency on local skills or Loadmaster.
-      - If `artifactPlacement.slots.plan.destination` is explicitly `"marginal"` from a remote session without local Marginal, relay via the local coordinator when available or block for handoff — NEVER silently switch to Markdown.
     outputSchema:
       type: object
       required:
@@ -542,11 +518,8 @@ states:
     with:
       slot: plan
       artifactRef: { $bind: "/input/planArtifactRef" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/scope_anchor/output/pinnedSharedDocRef" }
       resetEpoch: { $bind: "/input/resetEpoch" }
-      planArtifactRef: { $bind: "/input/planArtifactRef" }
-      planArtifactVersion: { $bind: "/input/planArtifactVersion" }
+      artifactVersion: { $bind: "/input/planArtifactVersion" }
       planSummary: { $bind: "/input/planSummary" }
       repoPath: { $bind: "/input/repoPath" }
       branch: { $bind: "/input/branch" }
@@ -561,6 +534,7 @@ states:
     description: Owning session moderates persistent read-only reviewers (5 mandatory core + add-ons <= 10) using packaged playbooks, Toulmin evidence protocol, and bounded debate.
     stage: { id: plan-review, label: Plan Review, order: 5 }
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
       phase: plan
       scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
       scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
@@ -572,8 +546,6 @@ states:
       repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
       baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
       gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
       reviewModels: { $bind: "/states/intake/output/reviewModels" }
       reviewReasoningEffort: { $bind: "/states/intake/output/reviewReasoningEffort" }
       planAddOnSpecialists: { $bind: "/states/intake/output/planAddOnSpecialists" }
@@ -582,11 +554,12 @@ states:
       priorFindingsReportRef: { $bind: "/states/evaluate_plan_review/output/findingsReportRef" }
       priorFindingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
     instructions: |
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
       Run an owning-session moderated Society-of-Thought plan review against the exact pinned `planArtifactRef` + `planArtifactVersion`:
       1. On the owning host (where Loadmaster is installed), call `loadmaster_review_playbooks` (`compose_panel` with `phase: "plan"`, `models: reviewModels`, `requestedAddOns: planAddOnSpecialists`, plus risk-selected add-ons; never exceed 10) and `get_playbook` for each assigned specialist ID (`shared-protocol` and `type-driven-development` are automatically inlined in `assembledBrief` and are not standalone specialist IDs).
-      2. Launch or reuse persistent read-only reviewers (non-Anthropic `reviewModels`, `reasoningEffort: reviewReasoningEffort`, standard context). Send each new or replacement reviewer the full `assembledBrief` inline together with the pinned scope/plan artifacts (or inline/accessible snapshots), target-host repository coordinates (`repoPath`, `baseBranch`), and expected Toulmin evidence format — reviewers must NOT depend on Loadmaster, local skills, local Marginal, or the owner's filesystem. If required context is unavailable on a reviewer's host, report the panel incomplete. Record every reviewer's stable `reviewerId` in `reviewerRoster`, keep healthy reviewers alive across remediation/re-verification passes within this phase, and replace a failed reviewer at most once (`replacedCount <= 1`).
+      2. Launch or reuse persistent read-only reviewers (non-Anthropic `reviewModels`, `reasoningEffort: reviewReasoningEffort`, standard context). Send each new or replacement reviewer the full `assembledBrief` inline together with the pinned scope/plan artifacts (or inline/accessible snapshots), target-host repository coordinates (`repoPath`, `baseBranch`), and expected Toulmin evidence format — reviewers must NOT depend on Loadmaster, local skills, or the owner's filesystem. If required context is unavailable on a reviewer's host, report the panel incomplete. Record every reviewer's stable `reviewerId` in `reviewerRoster`, keep healthy reviewers alive across remediation/re-verification passes within this phase, and replace a failed reviewer at most once (`replacedCount <= 1`).
       3. Collect independent evidence-backed findings, cluster/dedupe, run targeted cross-examination ONLY for contested disagreements (max 3 global rounds, max 2 follow-ups per thread, early convergence), and independently verify every claim. Store individual per-specialist written reports and debate notes in run/phase/pass-scoped internal working storage — NEVER put raw specialist reports or agent transcripts into human-facing docs, gate summaries, or external posts.
-      4. Write/update the `Plan Review` section (`artifactPlacement.slots.planReview`, reusing `pinnedSharedDocRef` when in the primary shared document) with synthesized numbered finding cards, fixed/open/deferred log, dissent, and verification notes. Retain prior round dispositions and user edits; updating the review section must NOT bump or invalidate the approved `planArtifactVersion`. Verify the saved `findingsReportRef` before completing (if explicit `"marginal"` from remote, relay via local coordinator or block — never silently switch to Markdown). Retire reviewers cleanly (without destructive deletion) only after the phase exits.
+      4. Synthesize findings, dispositions (fixed/open/deferred), dissent and verification evidence. Preserve previous decisions, user edits and pinned scope/plan versions. Verify the saved `findingsReportRef` before completing. Retire reviewers cleanly only after the phase exits.
     outputSchema:
       $ref: "#/schemas/PlanReviewOutput"
     transitions:
@@ -596,16 +569,13 @@ states:
   evaluate_plan_review:
     type: action
     title: Evaluate Plan Review Verdict
-    description: Enforces mandatory 5-core roster, required add-ons, configured non-Anthropic pool, reviewer roster bounds, pinned plan ref+version, report placement identity, incomplete-panel never-clean, and engine-owned 5-review / 4-remediation caps.
+    description: Enforces mandatory 5-core roster, required add-ons, configured non-Anthropic pool, reviewer roster bounds, pinned plan ref+version, local evidence, incomplete-panel never-clean, and engine-owned 5-review / 4-remediation caps.
     action: review.evaluate_verdict
     with:
       phase: plan
       remediateOn: { $bind: "/inputs/remediateOn" }
       configuredModels: { $bind: "/states/intake/output/reviewModels" }
       requiredAddOns: { $bind: "/states/intake/output/planAddOnSpecialists" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
-      priorPinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
       resetEpoch: { $bind: "/states/plan_candidate/output/resetEpoch" }
       assignedSpecialists: { $bind: "/states/plan_moderated_review/output/assignedSpecialists" }
       completedSpecialists: { $bind: "/states/plan_moderated_review/output/completedSpecialists" }
@@ -639,6 +609,7 @@ states:
     stage: { id: plan-remediation, label: Plan Remediation, order: 6 }
     authoringPlaybook: impl-plan
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
       scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
       scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
       planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
@@ -651,11 +622,10 @@ states:
       findingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
       dissentSummary: { $bind: "/states/evaluate_plan_review/output/dissentSummary" }
       reviewerRoster: { $bind: "/states/evaluate_plan_review/output/reviewerRoster" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
       checkpointNote: { $bind: "/input/checkpointNote" }
     instructions: |
-      Following the bundled `impl-plan` authoring guide & inlined `type-driven-development` reference delivered in this prompt, address every verified blocking finding from `findingsReportRef` (and any `Prior Review Gate Note`), bump `planArtifactVersion` to a new distinct version, update the `Implementation Plan` section and its Plan Revision Log in the pinned durable plan document (`pinnedSharedDocRef` when in the primary shared document, preserving prior review round dispositions and user edits), and keep existing healthy reviewers alive for re-verification on the next review pass. Do NOT copy the authoring guide prose into the human-facing document or trigger a separate parallel review; if delegating plan revision to a remote session, include the full bundled guide inline.
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
+      Use the bundled `impl-plan` and `type-driven-development` guidance to address verified blockers in `findingsReportRef` and any `Prior Review Gate Note`. Record revisions, preserve prior dispositions and user edits, and verify `planArtifactRef` and a new distinct `planArtifactVersion`. Keep healthy reviewers for re-verification. Leave review to the workflow. Include the full guide inline if delegating.
     outputSchema:
       type: object
       required: [planArtifactRef, planArtifactVersion, planSummary, repoPath, baseBranch]
@@ -688,11 +658,10 @@ states:
     title: Human-Directed Plan Rework (New Budget Epoch)
     authoringPlaybook: impl-plan
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
       scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
       scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
       sourceRequirements: { $bind: "/states/scope_anchor/output/sourceRequirements" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
       planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
       planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
       planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
@@ -703,8 +672,9 @@ states:
       findingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
       checkpointNote: { $bind: "/input/checkpointNote" }
     instructions: |
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
       Apply the human escalation guidance in `Prior Review Gate Note` and the bundled Implementation Plan & Type-Driven Development Authoring Guide below to produce a new `planArtifactVersion` for a fresh moderated review epoch:
-      - Update the existing plan in place at `planArtifactRef` (preserving `artifactPlacement.slots.plan`, `pinnedSharedDocRef`, `Plan Revision Log`, `Human Feedback`, and user edits; never create a new file per pass, and never silently switch explicit `"marginal"` placement to Markdown).
+      - Preserve revision history, prior dispositions and user edits. Verify the saved `planArtifactRef` and new version before completing.
       - Keep the type-driven guardrails and Invariant Test Matrix intact; do NOT trigger a separate parallel review from inside planning (Loadmaster drives `plan_moderated_review` next), and do NOT copy the authoring guide prose into the human-facing plan document.
       - If delegating plan rework to a remote session, include the full relevant authoring guide inline in that handoff.
     outputSchema:
@@ -742,19 +712,14 @@ states:
     title: Assemble Pinned Plan Proposal
     action: data.pass
     with:
-      reportDestination: { $bind: "/states/intake/output/reportDestination" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_plan_review/output/pinnedSharedDocRef" }
       scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
       scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
-      scopeArtifactSection: { $bind: "/states/scope_anchor/output/scopeArtifactSection" }
       planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
       planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
-      planArtifactSection: { $bind: "/states/plan_candidate/output/planArtifactSection" }
       planSummary: { $bind: "/states/plan_candidate/output/planSummary" }
       repoPath: { $bind: "/states/plan_candidate/output/repoPath" }
       baseBranch: { $bind: "/states/plan_candidate/output/baseBranch" }
       findingsReportRef: { $bind: "/states/evaluate_plan_review/output/findingsReportRef" }
-      findingsReportSection: { $bind: "/states/evaluate_plan_review/output/findingsReportSection" }
       findingsSummary: { $bind: "/states/evaluate_plan_review/output/findingsSummary" }
       dissentSummary: { $bind: "/states/evaluate_plan_review/output/dissentSummary" }
       reviewPass: { $bind: "/states/evaluate_plan_review/output/reviewPass" }
@@ -904,6 +869,7 @@ states:
     description: Owning session moderates persistent read-only reviewers (6 mandatory core + add-ons <= 10) inspecting the actual git diff pinned to full baseSha..headSha.
     stage: { id: code-review, label: Code Review, order: 9 }
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
       phase: impl
       repoPath: { $bind: "/states/impl_candidate/output/repoPath" }
       branch: { $bind: "/states/impl_candidate/output/branch" }
@@ -917,9 +883,6 @@ states:
       planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
       planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
       gateProvenance: { $bind: "/states/intake/output/gateProvenance" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
-      priorPinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
       reviewModels: { $bind: "/states/intake/output/reviewModels" }
       reviewReasoningEffort: { $bind: "/states/intake/output/reviewReasoningEffort" }
       implAddOnSpecialists: { $bind: "/states/intake/output/implAddOnSpecialists" }
@@ -928,11 +891,12 @@ states:
       priorFindingsReportRef: { $bind: "/states/evaluate_impl_review/output/findingsReportRef" }
       priorFindingsSummary: { $bind: "/states/evaluate_impl_review/output/findingsSummary" }
     instructions: |
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
       Run an owning-session moderated Society-of-Thought implementation review against the exact `baseSha..headSha` diff in `repoPath`:
       1. On the owning host (where Loadmaster is installed), call `loadmaster_review_playbooks` (`compose_panel` with `phase: "impl"`, `models: reviewModels`, `requestedAddOns: implAddOnSpecialists`, plus risk-selected add-ons; never exceed 10) and `get_playbook` for each assigned specialist ID (`shared-protocol` and `type-driven-development` are automatically inlined in `assembledBrief` and are not standalone specialist IDs).
-      2. Launch or reuse persistent read-only reviewers (non-Anthropic `reviewModels`, `reasoningEffort: reviewReasoningEffort`, standard context). Send each new or replacement reviewer the full `assembledBrief` inline together with pinned scope/plan artifacts (or inline/accessible snapshots), target-host repository coordinates (`repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`), and expected Toulmin evidence format — reviewers must NOT depend on Loadmaster, local skills, local Marginal, or the owner's filesystem. If required context is unavailable on a reviewer's host, report the panel incomplete. Record every reviewer's stable `reviewerId` in `reviewerRoster`, keep healthy reviewers alive across remediation/re-verification passes within this phase, and replace a failed reviewer at most once (`replacedCount <= 1`).
+      2. Launch or reuse persistent read-only reviewers (non-Anthropic `reviewModels`, `reasoningEffort: reviewReasoningEffort`, standard context). Send each new or replacement reviewer the full `assembledBrief` inline together with pinned scope/plan artifacts (or inline/accessible snapshots), target-host repository coordinates (`repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`), and expected Toulmin evidence format — reviewers must NOT depend on Loadmaster, local skills, or the owner's filesystem. If required context is unavailable on a reviewer's host, report the panel incomplete. Record every reviewer's stable `reviewerId` in `reviewerRoster`, keep healthy reviewers alive across remediation/re-verification passes within this phase, and replace a failed reviewer at most once (`replacedCount <= 1`).
       3. Inspect the actual diff (`git diff baseSha..headSha`), run targeted cross-examination ONLY on contested findings (max 3 global rounds, max 2 follow-ups per thread), and independently verify every claim. Store individual per-specialist written reports and debate notes in run/phase/pass-scoped internal working storage — NEVER put raw specialist reports or agent transcripts into human-facing docs, gate summaries, or external posts.
-      4. Write/update the `Implementation Review` section (`artifactPlacement.slots.implReview`, reusing `pinnedSharedDocRef` or `priorPinnedSharedDocRef` when in the primary shared document) with synthesized numbered finding cards, fixed/open/deferred log, dissent, and test evidence. Retain prior round dispositions and user edits without invalidating approved scope/plan versions. Verify the saved `findingsReportRef` before completing (if explicit `"marginal"` from remote, relay via local coordinator or block — never silently switch to Markdown). Retire reviewers cleanly (without destructive deletion) only after the phase exits.
+      4. Synthesize findings, dispositions (fixed/open/deferred), dissent and verification evidence. Preserve previous decisions, user edits and pinned scope/plan versions. Verify the saved `findingsReportRef` before completing. Retire reviewers cleanly only after the phase exits.
     outputSchema:
       $ref: "#/schemas/CodeReviewOutput"
     transitions:
@@ -942,16 +906,13 @@ states:
   evaluate_impl_review:
     type: action
     title: Evaluate Implementation Review Verdict
-    description: Enforces mandatory 6-core roster, required add-ons, configured non-Anthropic pool, reviewer roster bounds, full 40-char base/head SHA pinning, report placement identity, incomplete-panel never-clean, and engine-owned 5-review / 4-remediation caps.
+    description: Enforces mandatory 6-core roster, required add-ons, configured non-Anthropic pool, reviewer roster bounds, full 40-char base/head SHA pinning, local evidence, incomplete-panel never-clean, and engine-owned 5-review / 4-remediation caps.
     action: review.evaluate_verdict
     with:
       phase: impl
       remediateOn: { $bind: "/inputs/remediateOn" }
       configuredModels: { $bind: "/states/intake/output/reviewModels" }
       requiredAddOns: { $bind: "/states/intake/output/implAddOnSpecialists" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/plan_candidate/output/pinnedSharedDocRef" }
-      priorPinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
       resetEpoch: { $bind: "/states/impl_candidate/output/resetEpoch" }
       assignedSpecialists: { $bind: "/states/impl_moderated_review/output/assignedSpecialists" }
       completedSpecialists: { $bind: "/states/impl_moderated_review/output/completedSpecialists" }
@@ -1079,8 +1040,6 @@ states:
     title: Assemble Pinned Publication Proposal
     action: data.pass
     with:
-      reportDestination: { $bind: "/states/intake/output/reportDestination" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
       repoPath: { $bind: "/states/impl_candidate/output/repoPath" }
       branch: { $bind: "/states/impl_candidate/output/branch" }
       baseBranch: { $bind: "/states/impl_candidate/output/baseBranch" }
@@ -1088,14 +1047,11 @@ states:
       headSha: { $bind: "/states/impl_candidate/output/headSha" }
       scopeArtifactRef: { $bind: "/states/scope_anchor/output/scopeArtifactRef" }
       scopeArtifactVersion: { $bind: "/states/scope_anchor/output/scopeArtifactVersion" }
-      scopeArtifactSection: { $bind: "/states/scope_anchor/output/scopeArtifactSection" }
       planArtifactRef: { $bind: "/states/plan_candidate/output/planArtifactRef" }
       planArtifactVersion: { $bind: "/states/plan_candidate/output/planArtifactVersion" }
-      planArtifactSection: { $bind: "/states/plan_candidate/output/planArtifactSection" }
       implementationSummary: { $bind: "/states/impl_candidate/output/implementationSummary" }
       testEvidence: { $bind: "/states/impl_candidate/output/testEvidence" }
       findingsReportRef: { $bind: "/states/evaluate_impl_review/output/findingsReportRef" }
-      findingsReportSection: { $bind: "/states/evaluate_impl_review/output/findingsReportSection" }
       findingsSummary: { $bind: "/states/evaluate_impl_review/output/findingsSummary" }
       dissentSummary: { $bind: "/states/evaluate_impl_review/output/dissentSummary" }
       reviewPass: { $bind: "/states/evaluate_impl_review/output/reviewPass" }
@@ -1194,8 +1150,6 @@ states:
       driftSummary: { $bind: "/states/open_or_adopt_pr/output/driftSummary" }
       scopeArtifactRef: { $bind: "/states/impl_approval_proposal/output/scopeArtifactRef" }
       planArtifactRef: { $bind: "/states/impl_approval_proposal/output/planArtifactRef" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
     instructions: |
       Publish-time drift was detected before opening or adopting the PR (the live branch/head/base no longer matched the previously approved `priorApprovedBaseSha..priorApprovedHeadSha`).
       - Inspect the live worktree at `repoPath` (`branch` against `baseBranch`), verify `git status`, capture the exact current full 40-char `baseSha` and `headSha`, re-run validation to collect fresh `testEvidence`, summarize the updated diff in `implementationSummary`, and list the exact `proposedActions` for publication.
@@ -1523,7 +1477,7 @@ states:
   pr_batch_review_reset:
     type: action
     title: Reset Batch-Scoped PR Review Context
-    description: Clears prior-batch findings and reviewer roster when a new distinct PR feedback batch begins while leaving shared document history intact.
+    description: Clears prior-batch findings and reviewer roster when a new distinct PR feedback batch begins while leaving review history intact.
     action: data.pass
     with:
       nextStep: "triage"
@@ -1752,6 +1706,8 @@ states:
     description: Owning session moderates persistent read-only reviewers (6 mandatory core + add-ons <= 10) for the current PR feedback batch pinned to full baseSha..headSha.
     stage: { id: pr-fix-review, label: PR-Fix Review, order: 16 }
     with:
+      reviewOutputInstructions: { $bind: "/states/intake/output/reviewOutputInstructions" }
+      priorFindingsReportRef: { $bind: "/states/pr_batch_review_state/output/findingsReportRef" }
       phase: pr_feedback
       batchId: { $bind: "/states/pr_event_anchor/output/eventId" }
       prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
@@ -1763,9 +1719,6 @@ states:
       feedbackSummary: { $bind: "/states/triage_pr_feedback/output/feedbackSummary" }
       fixSummary: { $bind: "/states/pr_feedback_candidate/output/fixSummary" }
       testEvidence: { $bind: "/states/pr_feedback_candidate/output/testEvidence" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
-      priorPinnedSharedDocRef: { $bind: "/states/evaluate_pr_feedback_review/output/pinnedSharedDocRef" }
       priorBatchFindingsSummary: { $bind: "/states/pr_batch_review_state/output/findingsSummary" }
       priorBatchReviewRoster: { $bind: "/states/pr_batch_review_state/output/reviewerRoster" }
       reviewModels: { $bind: "/states/intake/output/reviewModels" }
@@ -1773,11 +1726,12 @@ states:
       implAddOnSpecialists: { $bind: "/states/intake/output/implAddOnSpecialists" }
       remediateOn: { $bind: "/inputs/remediateOn" }
     instructions: |
+      Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable presentation for anything unspecified. Keep evidence local; return a durable local path or identifier for the result or collection. Never publish or bypass approval. Report any unmet requirement.
       Run an owning-session moderated review for PR feedback batch `batchId` against the exact `baseSha..headSha` diff:
       - On the owning host (where Loadmaster is installed), call `loadmaster_review_playbooks` (`compose_panel` with `phase: "pr_feedback"`, `models: reviewModels`, `requestedAddOns: implAddOnSpecialists`) and `get_playbook` for each assigned specialist ID (`shared-protocol` and `type-driven-development` are automatically inlined in `assembledBrief` and are not standalone specialist IDs).
-      - Send each new or replacement reviewer the full `assembledBrief` inline together with relevant pinned artifacts/feedback context (or accessible snapshots), target-host repository coordinates (`repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`), and expected Toulmin evidence format — no dependency on Loadmaster, local skills, local Marginal, or owner filesystem on the reviewer host. If context is unavailable, report incomplete.
+      - Send each new or replacement reviewer the full `assembledBrief` inline together with relevant pinned artifacts/feedback context (or accessible snapshots), target-host repository coordinates (`repoPath`, `branch`, `baseBranch`, `baseSha`, `headSha`), and expected Toulmin evidence format — no dependency on Loadmaster, local skills, or owner filesystem on the reviewer host. If context is unavailable, report incomplete.
       - Keep healthy persistent read-only reviewers alive across passes within this batch (`replacedCount <= 1`), run bounded debate (max 3 global rounds, max 2 follow-ups per thread), and store per-specialist working reports/debate notes only in run/phase/pass-scoped internal working storage (never in human-facing docs, gate summaries, external posts, or transcripts).
-      - Write/update the `PR Updates & Review` section (`artifactPlacement.slots.prReview`, reusing `pinnedSharedDocRef` or `priorPinnedSharedDocRef` when in the primary shared document) with synthesized numbered cards + fixed/open/deferred log, preserving prior dispositions and user edits, and verify the saved `findingsReportRef` before completing (explicit `"marginal"` from remote must relay via local coordinator or block — never silently switch to Markdown).
+      - Synthesize findings, dispositions (fixed/open/deferred), dissent and verification evidence. Preserve previous decisions, user edits and pinned scope/plan versions. Verify the saved `findingsReportRef` before completing.
     outputSchema:
       $ref: "#/schemas/CodeReviewOutput"
     transitions:
@@ -1787,7 +1741,7 @@ states:
   evaluate_pr_feedback_review:
     type: action
     title: Evaluate PR-Fix Review Verdict
-    description: Enforces isolated per-batch (batchId) engine-owned pass caps (5 review / 4 remediation), 6-core roster, required add-ons, configured pool, report placement identity, and full 40-char SHA pinning.
+    description: Enforces isolated per-batch (batchId) engine-owned pass caps (5 review / 4 remediation), 6-core roster, required add-ons, configured pool, local evidence, and full 40-char SHA pinning.
     action: review.evaluate_verdict
     with:
       phase: pr_feedback
@@ -1795,9 +1749,6 @@ states:
       remediateOn: { $bind: "/inputs/remediateOn" }
       configuredModels: { $bind: "/states/intake/output/reviewModels" }
       requiredAddOns: { $bind: "/states/intake/output/implAddOnSpecialists" }
-      artifactPlacement: { $bind: "/states/intake/output/artifactPlacement" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_impl_review/output/pinnedSharedDocRef" }
-      priorPinnedSharedDocRef: { $bind: "/states/evaluate_pr_feedback_review/output/pinnedSharedDocRef" }
       resetEpoch: { $bind: "/states/pr_feedback_candidate/output/resetEpoch" }
       assignedSpecialists: { $bind: "/states/pr_feedback_moderated_review/output/assignedSpecialists" }
       completedSpecialists: { $bind: "/states/pr_feedback_moderated_review/output/completedSpecialists" }
@@ -1894,8 +1845,6 @@ states:
     action: data.pass
     with:
       updateKind: "needs_fix"
-      reportDestination: { $bind: "/states/intake/output/reportDestination" }
-      pinnedSharedDocRef: { $bind: "/states/evaluate_pr_feedback_review/output/pinnedSharedDocRef" }
       prUrl: { $bind: "/states/pr_event_anchor/output/prUrl" }
       repoPath: { $bind: "/states/pr_context_anchor/output/repoPath" }
       branch: { $bind: "/states/pr_context_anchor/output/branch" }
@@ -1908,7 +1857,6 @@ states:
       fixSummary: { $bind: "/states/pr_feedback_candidate/output/fixSummary" }
       testEvidence: { $bind: "/states/pr_feedback_candidate/output/testEvidence" }
       findingsReportRef: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportRef" }
-      findingsReportSection: { $bind: "/states/evaluate_pr_feedback_review/output/findingsReportSection" }
       findingsSummary: { $bind: "/states/evaluate_pr_feedback_review/output/findingsSummary" }
       proposedActions: { $bind: "/states/pr_feedback_candidate/output/proposedActions" }
       proposedReplies: { $bind: "/states/pr_feedback_candidate/output/proposedReplies" }
@@ -1922,8 +1870,6 @@ states:
     action: data.pass
     with:
       updateKind: { $bind: "/input/updateKind" }
-      reportDestination: { $bind: "/input/reportDestination" }
-      pinnedSharedDocRef: { $bind: "/input/pinnedSharedDocRef" }
       prUrl: { $bind: "/input/prUrl" }
       repoPath: { $bind: "/input/repoPath" }
       branch: { $bind: "/input/branch" }
@@ -1936,7 +1882,6 @@ states:
       fixSummary: { $bind: "/input/fixSummary" }
       testEvidence: { $bind: "/input/testEvidence" }
       findingsReportRef: { $bind: "/input/findingsReportRef" }
-      findingsReportSection: { $bind: "/input/findingsReportSection" }
       findingsSummary: { $bind: "/input/findingsSummary" }
       proposedActions: { $bind: "/input/proposedActions" }
       proposedReplies: { $bind: "/input/proposedReplies" }

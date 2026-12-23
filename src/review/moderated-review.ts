@@ -42,440 +42,22 @@ export type SkippableGate = (typeof SKIPPABLE_GATES)[number];
 export const MONITORING_MODES = ["standalone", "portfolio"] as const;
 export type MonitoringMode = (typeof MONITORING_MODES)[number];
 
-export const REPORT_DESTINATIONS = ["auto", "markdown", "marginal"] as const;
-export type ReportDestinationKind = (typeof REPORT_DESTINATIONS)[number];
-
-export const ARTIFACT_SLOTS = [
-  "scope",
-  "plan",
-  "planReview",
-  "implReview",
-  "prReview",
-] as const;
-export type ArtifactSlot = (typeof ARTIFACT_SLOTS)[number];
-
-export const DEFAULT_ARTIFACT_SECTIONS: Readonly<Record<ArtifactSlot, string>> = {
-  scope: "Scope & Requirements",
-  plan: "Implementation Plan",
-  planReview: "Plan Review",
-  implReview: "Implementation Review",
-  prReview: "PR Updates & Review",
-};
-
-export interface ArtifactPlacementSlotSpec {
-  readonly slot: ArtifactSlot;
-  readonly destination: ReportDestinationKind;
-  readonly section: string;
-  readonly sharedDocGroup: string;
-  readonly fileName?: string;
-  readonly marginalDocumentId?: string;
-  readonly marginalDocumentTitle?: string;
-  readonly target?: string;
-}
-
-export interface ArtifactPlacementPlan {
-  readonly defaultDestination: ReportDestinationKind;
-  readonly sharedDocumentMode: "single_evolving_doc" | "split_by_stage";
-  readonly reportFileName?: string;
-  readonly marginalDocumentId?: string;
-  readonly marginalDocumentTitle?: string;
-  readonly slots: Record<ArtifactSlot, ArtifactPlacementSlotSpec>;
-}
-
 const REASONING_EFFORT_SET: ReadonlySet<string> = new Set(["low", "medium", "high"]);
 const REMEDIATE_ON_SET: ReadonlySet<string> = new Set(["must-fix", "should-fix"]);
 const ENTRY_MODE_SET: ReadonlySet<string> = new Set(ENTRY_MODES);
 const SKIPPABLE_GATE_SET: ReadonlySet<string> = new Set(SKIPPABLE_GATES);
 const MONITORING_MODE_SET: ReadonlySet<string> = new Set(MONITORING_MODES);
-const REPORT_DESTINATION_SET: ReadonlySet<string> = new Set(REPORT_DESTINATIONS);
-const ARTIFACT_SLOT_SET: ReadonlySet<string> = new Set(ARTIFACT_SLOTS);
 
-function sanitizeRelativeReportFileName(
-  raw: unknown,
-  fieldName: string,
-): { ok: true; value?: string } | { ok: false; error: string } {
-  if (raw === undefined || raw === null || raw === "") {
-    return { ok: true };
-  }
-  if (typeof raw !== "string") {
-    return { ok: false, error: `${fieldName} must be a string.` };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  if (/[\r\n\0]/.test(trimmed)) {
-    return { ok: false, error: `${fieldName} cannot contain control characters.` };
-  }
-  const segments = trimmed.split(/[\\/]+/);
-  if (segments.some((s) => s === "..")) {
-    return {
-      ok: false,
-      error: `${fieldName} ("${trimmed}") cannot contain parent directory traversal ("..").`,
-    };
-  }
-  if (!/\.(md|markdown)$/i.test(trimmed)) {
-    return {
-      ok: false,
-      error: `${fieldName} ("${trimmed}") must end with ".md" or ".markdown".`,
-    };
-  }
-  return { ok: true, value: trimmed };
-}
-
-function parseOptionalNonEmptyText(
-  raw: unknown,
-  fieldName: string,
-): { ok: true; value?: string } | { ok: false; error: string } {
-  if (raw === undefined || raw === null || raw === "") {
-    return { ok: true };
-  }
-  if (typeof raw !== "string") {
-    return { ok: false, error: `${fieldName} must be a string.` };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  if (/[\r\n\0]/.test(trimmed)) {
-    return { ok: false, error: `${fieldName} cannot contain control characters.` };
-  }
-  return { ok: true, value: trimmed };
-}
-
-export function resolveArtifactPlacementPlan(
-  input: JsonObject,
-): { ok: true; plan: ArtifactPlacementPlan } | { ok: false; error: string } {
-  const rawDefault = input.reportDestination ?? "auto";
-  if (typeof rawDefault !== "string" || !REPORT_DESTINATION_SET.has(rawDefault)) {
-    return {
-      ok: false,
-      error: `Invalid reportDestination "${String(rawDefault)}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`,
-    };
-  }
-  const defaultDestination = rawDefault as ReportDestinationKind;
-
-  const fileRes = sanitizeRelativeReportFileName(input.reportFileName, "reportFileName");
-  if (!fileRes.ok) return fileRes;
-  const docIdRes = parseOptionalNonEmptyText(input.marginalDocumentId, "marginalDocumentId");
-  if (!docIdRes.ok) return docIdRes;
-  const docTitleRes = parseOptionalNonEmptyText(input.marginalDocumentTitle, "marginalDocumentTitle");
-  if (!docTitleRes.ok) return docTitleRes;
-
-  if (defaultDestination === "markdown" && (docIdRes.value || docTitleRes.value)) {
-    return {
-      ok: false,
-      error:
-        'Conflicting placement inputs: reportDestination is "markdown" but marginalDocumentId/marginalDocumentTitle was provided. Use reportDestination "marginal" or per-stage artifactDestinations.',
-    };
-  }
-  if (defaultDestination === "marginal" && fileRes.value) {
-    return {
-      ok: false,
-      error:
-        'Conflicting placement inputs: reportDestination is "marginal" but reportFileName was provided. Use reportDestination "markdown" or per-stage artifactDestinations.',
-    };
-  }
-
-  const rawOverrides = input.artifactDestinations;
-  if (
-    rawOverrides !== undefined &&
-    rawOverrides !== null &&
-    (typeof rawOverrides !== "object" || Array.isArray(rawOverrides))
-  ) {
-    return {
-      ok: false,
-      error: "artifactDestinations must be an object keyed by scope, plan, planReview, implReview, or prReview.",
-    };
-  }
-  const overridesObj = (rawOverrides ?? {}) as Record<string, unknown>;
-  for (const key of Object.keys(overridesObj)) {
-    if (!ARTIFACT_SLOT_SET.has(key)) {
-      return {
-        ok: false,
-        error: `Unknown artifactDestinations key "${key}". Expected one of: ${ARTIFACT_SLOTS.join(", ")}.`,
-      };
-    }
-  }
-
-  const slots = {} as Record<ArtifactSlot, ArtifactPlacementSlotSpec>;
-  let hasNonPrimaryGroup = false;
-
-  for (const slot of ARTIFACT_SLOTS) {
-    const rawSlot = overridesObj[slot];
-    let destination: ReportDestinationKind = defaultDestination;
-    let section = DEFAULT_ARTIFACT_SECTIONS[slot];
-    let fileName = fileRes.value;
-    let marginalDocumentId = docIdRes.value;
-    let marginalDocumentTitle = docTitleRes.value;
-    let target: string | undefined;
-    let hasExplicitOverride = false;
-
-    if (typeof rawSlot === "string") {
-      if (!REPORT_DESTINATION_SET.has(rawSlot)) {
-        return {
-          ok: false,
-          error: `Invalid artifactDestinations.${slot} "${rawSlot}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`,
-        };
-      }
-      destination = rawSlot as ReportDestinationKind;
-      if (destination !== defaultDestination) {
-        hasExplicitOverride = true;
-        if (destination === "markdown") {
-          marginalDocumentId = undefined;
-          marginalDocumentTitle = undefined;
-        } else if (destination === "marginal") {
-          fileName = undefined;
-        }
-      }
-    } else if (rawSlot !== undefined && rawSlot !== null) {
-      if (typeof rawSlot !== "object" || Array.isArray(rawSlot)) {
-        return {
-          ok: false,
-          error: `artifactDestinations.${slot} must be a destination string ("auto"|"markdown"|"marginal") or an object.`,
-        };
-      }
-      const obj = rawSlot as Record<string, unknown>;
-      if (obj.destination !== undefined) {
-        if (typeof obj.destination !== "string" || !REPORT_DESTINATION_SET.has(obj.destination)) {
-          return {
-            ok: false,
-            error: `Invalid artifactDestinations.${slot}.destination "${String(obj.destination)}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`,
-          };
-        }
-        destination = obj.destination as ReportDestinationKind;
-      }
-      const slotFileRes = sanitizeRelativeReportFileName(obj.fileName, `artifactDestinations.${slot}.fileName`);
-      if (!slotFileRes.ok) return slotFileRes;
-      const slotDocIdRes = parseOptionalNonEmptyText(
-        obj.marginalDocumentId,
-        `artifactDestinations.${slot}.marginalDocumentId`,
-      );
-      if (!slotDocIdRes.ok) return slotDocIdRes;
-      const slotDocTitleRes = parseOptionalNonEmptyText(
-        obj.marginalDocumentTitle,
-        `artifactDestinations.${slot}.marginalDocumentTitle`,
-      );
-      if (!slotDocTitleRes.ok) return slotDocTitleRes;
-      const slotSectionRes = parseOptionalNonEmptyText(obj.section, `artifactDestinations.${slot}.section`);
-      if (!slotSectionRes.ok) return slotSectionRes;
-      const slotTargetRes = parseOptionalNonEmptyText(obj.target, `artifactDestinations.${slot}.target`);
-      if (!slotTargetRes.ok) return slotTargetRes;
-
-      if (destination === "markdown" && (slotDocIdRes.value || slotDocTitleRes.value)) {
-        return {
-          ok: false,
-          error: `Conflicting artifactDestinations.${slot}: destination is "markdown" but marginalDocumentId/marginalDocumentTitle was provided.`,
-        };
-      }
-      if (destination === "marginal" && slotFileRes.value) {
-        return {
-          ok: false,
-          error: `Conflicting artifactDestinations.${slot}: destination is "marginal" but fileName was provided.`,
-        };
-      }
-
-      if (slotSectionRes.value) section = slotSectionRes.value;
-      if (slotTargetRes.value) target = slotTargetRes.value;
-
-      const changedDest = destination !== defaultDestination;
-      const changedTarget =
-        Boolean(slotFileRes.value && slotFileRes.value !== fileRes.value) ||
-        Boolean(slotDocIdRes.value && slotDocIdRes.value !== docIdRes.value) ||
-        Boolean(slotDocTitleRes.value && slotDocTitleRes.value !== docTitleRes.value) ||
-        Boolean(slotTargetRes.value);
-
-      if (changedDest || changedTarget) {
-        hasExplicitOverride = true;
-        fileName = destination === "marginal" ? undefined : (slotFileRes.value ?? (changedDest ? undefined : fileRes.value));
-        marginalDocumentId =
-          destination === "markdown"
-            ? undefined
-            : (slotDocIdRes.value ?? (changedDest ? undefined : docIdRes.value));
-        marginalDocumentTitle =
-          destination === "markdown"
-            ? undefined
-            : (slotDocTitleRes.value ?? (changedDest ? undefined : docTitleRes.value));
-      }
-    }
-
-    let sharedDocGroup = "primary";
-    if (hasExplicitOverride) {
-      hasNonPrimaryGroup = true;
-      if (marginalDocumentId) {
-        sharedDocGroup = `marginal:${marginalDocumentId.toLowerCase()}`;
-      } else if (fileName) {
-        sharedDocGroup = `markdown:${fileName.replace(/\\/g, "/").toLowerCase()}`;
-      } else if (target) {
-        sharedDocGroup = `target:${target.toLowerCase()}`;
-      } else {
-        sharedDocGroup = `slot:${slot}`;
-      }
-    }
-
-    slots[slot] = {
-      slot,
-      destination,
-      section,
-      sharedDocGroup,
-      ...(fileName ? { fileName } : {}),
-      ...(marginalDocumentId ? { marginalDocumentId } : {}),
-      ...(marginalDocumentTitle ? { marginalDocumentTitle } : {}),
-      ...(target ? { target } : {}),
-    };
-  }
-
-  return {
-    ok: true,
-    plan: {
-      defaultDestination,
-      sharedDocumentMode: hasNonPrimaryGroup ? "split_by_stage" : "single_evolving_doc",
-      ...(fileRes.value ? { reportFileName: fileRes.value } : {}),
-      ...(docIdRes.value ? { marginalDocumentId: docIdRes.value } : {}),
-      ...(docTitleRes.value ? { marginalDocumentTitle: docTitleRes.value } : {}),
-      slots,
-    },
-  };
-}
-
-export function splitArtifactRef(ref: string): { readonly documentRef: string; readonly section?: string } {
-  const trimmed = ref.trim();
-  const hashIdx = trimmed.indexOf("#");
-  if (hashIdx === -1) {
-    return { documentRef: trimmed };
-  }
-  const documentRef = trimmed.slice(0, hashIdx).trim();
-  const section = trimmed.slice(hashIdx + 1).trim();
-  return section ? { documentRef, section } : { documentRef };
-}
-
-function normalizeDocumentIdentity(docRef: string): string {
-  return docRef.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
-
-export function isMarginalArtifactRef(documentRef: string): boolean {
-  return /^marginal(?::\/\/|:)/i.test(documentRef.trim());
-}
-
-export function isMarkdownArtifactRef(documentRef: string): boolean {
-  const trimmed = documentRef.trim();
-  if (isMarginalArtifactRef(trimmed)) return false;
-  if (/^https?:\/\//i.test(trimmed)) return false;
-  return /\.(md|markdown)$/i.test(trimmed);
-}
-
-export interface ArtifactRefValidationResult {
-  readonly ok: true;
-  readonly artifactRef: string;
-  readonly documentRef: string;
-  readonly section: string;
-  readonly destinationKind: "marginal" | "markdown";
-  readonly pinnedSharedDocRef: string;
-}
-
-export function validateArtifactPlacementRef(params: {
-  readonly slot: ArtifactSlot;
-  readonly artifactRef: string;
-  readonly placementPlan?: unknown;
-  readonly pinnedSharedDocRef?: unknown;
-}): ArtifactRefValidationResult | { readonly ok: false; readonly error: string } {
-  const trimmedRef = params.artifactRef.trim();
-  if (!trimmedRef) {
-    return {
-      ok: false,
-      error: `Artifact reference for "${params.slot}" must be a non-empty durable document reference.`,
-    };
-  }
-  if (/^https?:\/\//i.test(trimmedRef)) {
-    return {
-      ok: false,
-      error: `Artifact reference "${trimmedRef}" for "${params.slot}" points to an external HTTP(S) URL. Lifecycle reports must stay local (Marginal document or durable session Markdown file), never published externally.`,
-    };
-  }
-
-  const { documentRef, section: refSection } = splitArtifactRef(trimmedRef);
-  if (!documentRef) {
-    return {
-      ok: false,
-      error: `Artifact reference "${trimmedRef}" for "${params.slot}" is missing its base document identifier before "#".`,
-    };
-  }
-
-  const rawPlan =
-    params.placementPlan && typeof params.placementPlan === "object" && !Array.isArray(params.placementPlan)
-      ? (params.placementPlan as Partial<ArtifactPlacementPlan>)
-      : null;
-  const slotSpec = rawPlan?.slots?.[params.slot];
-  const expectedDest: ReportDestinationKind = slotSpec?.destination ?? "auto";
-  const defaultSection = slotSpec?.section ?? DEFAULT_ARTIFACT_SECTIONS[params.slot];
-  const sharedDocGroup = slotSpec?.sharedDocGroup ?? "primary";
-
-  const isMarginal = isMarginalArtifactRef(documentRef);
-  const isMarkdown = isMarkdownArtifactRef(documentRef);
-
-  if (expectedDest === "marginal") {
-    if (!isMarginal) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires an explicit Marginal document reference (marginal://...), got "${trimmedRef}". Never silently fall back from explicit Marginal to Markdown; relay through the local coordinator or block for handoff.`,
-      };
-    }
-    if (
-      slotSpec?.marginalDocumentId &&
-      !normalizeDocumentIdentity(documentRef).includes(slotSpec.marginalDocumentId.toLowerCase())
-    ) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" must target pinned marginalDocumentId "${slotSpec.marginalDocumentId}", got "${trimmedRef}".`,
-      };
-    }
-  } else if (expectedDest === "markdown") {
-    if (!isMarkdown) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires a durable Markdown file reference (*.md), got "${trimmedRef}".`,
-      };
-    }
-    if (slotSpec?.fileName) {
-      const expectedSuffix = slotSpec.fileName.replace(/\\/g, "/").toLowerCase();
-      if (!normalizeDocumentIdentity(documentRef).endsWith(expectedSuffix)) {
-        return {
-          ok: false,
-          error: `Slot "${params.slot}" must target configured Markdown file "${slotSpec.fileName}", got "${trimmedRef}".`,
-        };
-      }
-    }
-  } else {
-    // "auto": must be a recognized Marginal ref or Markdown file path
-    if (!isMarginal && !isMarkdown) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires a Marginal document ref (marginal://...) or Markdown file path (*.md), got "${trimmedRef}".`,
-      };
-    }
-  }
-
-  const existingPinned =
-    typeof params.pinnedSharedDocRef === "string" ? splitArtifactRef(params.pinnedSharedDocRef).documentRef : "";
-
-  let nextPinned = existingPinned;
-  if (sharedDocGroup === "primary") {
-    if (existingPinned) {
-      if (normalizeDocumentIdentity(documentRef) !== normalizeDocumentIdentity(existingPinned)) {
-        return {
-          ok: false,
-          error: `Slot "${params.slot}" must update the shared evolving document "${existingPinned}" (using a section fragment like "#${defaultSection.toLowerCase().replace(/[^a-z0-9]+/g, "-")}") rather than creating a new document "${documentRef}".`,
-        };
-      }
-    } else {
-      nextPinned = documentRef;
-    }
-  }
-
-  return {
-    ok: true,
-    artifactRef: trimmedRef,
-    documentRef,
-    section: refSection ?? defaultSection,
-    destinationKind: isMarginal ? "marginal" : "markdown",
-    pinnedSharedDocRef: nextPinned,
-  };
+// The session verifies the saved evidence. The engine only accepts local paths or identifiers.
+export function parseEvidenceRef(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const ref = raw.trim();
+  const base = ref.split("#", 1)[0]?.trim();
+  if (!base || /[\x00-\x1f\x7f]/.test(ref)) return undefined;
+  if (/^[\\/]{2}/.test(base) || /:\/\//.test(ref)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(base) && !/^[a-z]:[\\/]/i.test(base)) return undefined;
+  if (base.split(/[\\/]/).some((part) => part === "..") || !/[^.\\/\s]/.test(base)) return undefined;
+  return ref;
 }
 
 export interface PanelAssignment {
@@ -879,32 +461,9 @@ export function evaluateModeratedReviewPass(
     }
   }
 
-  const findingsReportRef =
-    typeof input.findingsReportRef === "string" ? input.findingsReportRef.trim() : "";
+  const findingsReportRef = parseEvidenceRef(input.findingsReportRef);
   if (!findingsReportRef) {
-    return fail("findingsReportRef is required and must be a non-empty durable artifact reference.");
-  }
-
-  // Enforce explicit destination & shared evolving document identity when artifactPlacement is bound.
-  const reviewSlot: ArtifactSlot =
-    phase === "plan" ? "planReview" : phase === "impl" ? "implReview" : "prReview";
-  let resolvedReportSection: string = DEFAULT_ARTIFACT_SECTIONS[reviewSlot];
-  let nextPinnedSharedDocRef =
-    (typeof input.pinnedSharedDocRef === "string" && input.pinnedSharedDocRef.trim()) ||
-    (typeof input.priorPinnedSharedDocRef === "string" && input.priorPinnedSharedDocRef.trim()) ||
-    "";
-  if (input.artifactPlacement !== undefined && input.artifactPlacement !== null) {
-    const placementRes = validateArtifactPlacementRef({
-      slot: reviewSlot,
-      artifactRef: findingsReportRef,
-      placementPlan: input.artifactPlacement,
-      pinnedSharedDocRef: nextPinnedSharedDocRef,
-    });
-    if (!placementRes.ok) {
-      return fail(placementRes.error);
-    }
-    resolvedReportSection = placementRes.section;
-    nextPinnedSharedDocRef = placementRes.pinnedSharedDocRef;
+    return fail("findingsReportRef is required and must identify durable local evidence.");
   }
 
   const rosterRes = parseReviewerRoster(input.reviewerRoster, assignedRes.ids, allowedModelSet);
@@ -993,11 +552,11 @@ export function evaluateModeratedReviewPass(
     }
   } else {
     // phase === "plan"
-    if (!expectedArtifactRef || !expectedArtifactVersion) {
-      return fail('Phase "plan" requires non-empty expectedArtifactRef and expectedArtifactVersion.');
+    if (!parseEvidenceRef(expectedArtifactRef) || !expectedArtifactVersion) {
+      return fail('Phase "plan" requires local expectedArtifactRef and expectedArtifactVersion.');
     }
-    if (!reviewedArtifactRef || !reviewedArtifactVersion) {
-      return fail('Phase "plan" requires non-empty reviewedArtifactRef and reviewedArtifactVersion.');
+    if (!parseEvidenceRef(reviewedArtifactRef) || !reviewedArtifactVersion) {
+      return fail('Phase "plan" requires local reviewedArtifactRef and reviewedArtifactVersion.');
     }
   }
 
@@ -1049,8 +608,6 @@ export function evaluateModeratedReviewPass(
     maxThreadFollowups,
     reviewerRoster: rosterRes.roster as unknown as JsonObject[],
     findingsReportRef,
-    findingsReportSection: resolvedReportSection,
-    ...(nextPinnedSharedDocRef ? { pinnedSharedDocRef: nextPinnedSharedDocRef } : {}),
     ...(expectedBaseSha ? { expectedBaseSha } : {}),
     ...(reviewedBaseSha ? { reviewedBaseSha } : {}),
     ...(expectedHeadSha ? { expectedHeadSha } : {}),
@@ -1147,7 +704,7 @@ export interface LifecycleIntakeResult {
 }
 
 /**
- * Code-enforced intake validator for dev-feature-lifecycle v2.0.0.
+ * Code-enforced intake validator for dev-feature-lifecycle v3.0.0.
  * Validates entry mode requirements, internal-only skipGates (`scope` / `plan` only),
  * explicit anti-spec-anchoring provenance, non-Anthropic model pool, and monitoring config.
  */
@@ -1300,10 +857,11 @@ export function validateLifecycleIntake(input: JsonObject): LifecycleIntakeResul
     );
   }
 
-  const placementRes = resolveArtifactPlacementPlan(input);
-  if (!placementRes.ok) {
-    return fail(placementRes.error);
+  const instructions = input.reviewOutputInstructions;
+  if (instructions != null && (typeof instructions !== "string" || instructions.length > 3_000)) {
+    return fail("reviewOutputInstructions must be text of at most 3000 characters.");
   }
+  const reviewOutputInstructions = instructions?.trim();
 
   const scopeApplicable = entryMode === "issue" || entryMode === "roughIdea";
   const planApplicable = entryMode === "issue" || entryMode === "roughIdea";
@@ -1343,8 +901,7 @@ export function validateLifecycleIntake(input: JsonObject): LifecycleIntakeResul
       portfolioCoordinatorSessionId,
       portfolioRunId,
       prWatchPollMinutes: rawPollMinutes,
-      reportDestination: placementRes.plan.defaultDestination,
-      artifactPlacement: placementRes.plan as unknown as JsonObject,
+      ...(reviewOutputInstructions ? { reviewOutputInstructions } : {}),
       reviewModels: [...modelsRes.models],
       reviewReasoningEffort: rawEffort,
       planAddOnSpecialists: planPanelCheck.panel.assignments

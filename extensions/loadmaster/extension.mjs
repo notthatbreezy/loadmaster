@@ -24096,7 +24096,7 @@ var BUILTIN_ACTION_SPECS = [
   },
   {
     name: "lifecycle.prepare_intake",
-    description: "Validates dev-feature-lifecycle entryMode (issue/roughIdea/existingImpl/existingPr), enforces internal-only skipGates (scope/plan), records anti-spec-anchoring provenance, and validates review models and monitoring mode.",
+    description: "Validates lifecycle entry, internal-only skipGates (scope/plan), review models and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -24115,26 +24115,21 @@ var BUILTIN_ACTION_SPECS = [
         monitoringMode: { type: "string", enum: ["standalone", "portfolio"] },
         portfolioCoordinatorSessionId: { type: "string" },
         portfolioRunId: { type: "string" },
-        reportDestination: { type: "string", enum: ["auto", "markdown", "marginal"] },
-        reportFileName: { type: "string" },
-        marginalDocumentId: { type: "string" },
-        marginalDocumentTitle: { type: "string" },
-        artifactDestinations: { type: "object" }
+        reviewOutputInstructions: { type: ["string", "null"], maxLength: 3e3 }
       }
     },
     outcomes: ["issue", "rough_idea", "existing_impl", "existing_pr", "failure"]
   },
   {
     name: "lifecycle.pin_document",
-    description: "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, shared evolving document identity) and returns pinned document/section metadata.",
+    description: "Validates and pins a local scope or plan evidence reference and its version for review.",
     inputSchema: {
       type: "object",
-      required: ["slot", "artifactRef"],
+      required: ["slot", "artifactRef", "artifactVersion"],
       properties: {
-        slot: { type: "string", enum: ["scope", "plan", "planReview", "implReview", "prReview"] },
-        artifactRef: { type: "string" },
-        artifactPlacement: { type: "object" },
-        pinnedSharedDocRef: { type: "string" }
+        slot: { type: "string", enum: ["scope", "plan"] },
+        artifactRef: { type: "string", minLength: 1 },
+        artifactVersion: { type: "string", minLength: 1 }
       }
     },
     outcomes: ["ok", "failure"]
@@ -24167,7 +24162,7 @@ var BUILTIN_ACTION_SPECS = [
     description: "Deterministic code-enforced verdict evaluator for owning-session moderated reviews: enforces core roster coverage, <=10 panel cap, non-Anthropic pool, debate bounds, revision pinning / stale-signoff invalidation, incomplete-panel never-clean, and 5-review / 4-remediation caps.",
     inputSchema: {
       type: "object",
-      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed"],
+      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed", "findingsReportRef", "reviewerRoster"],
       properties: {
         phase: { type: "string", enum: ["plan", "impl", "pr_feedback"] },
         batchId: { type: "string" },
@@ -24187,7 +24182,10 @@ var BUILTIN_ACTION_SPECS = [
         reviewedHeadSha: { type: "string" },
         expectedArtifactRef: { type: "string" },
         reviewedArtifactRef: { type: "string" },
-        findingsReportRef: { type: "string" },
+        expectedArtifactVersion: { type: "string" },
+        reviewedArtifactVersion: { type: "string" },
+        findingsReportRef: { type: "string", minLength: 1, description: "Verified local evidence path or identifier." },
+        reviewerRoster: { type: "array" },
         findingsSummary: { type: "string" },
         dissentSummary: { type: "string" }
       }
@@ -24556,8 +24554,8 @@ function isAuthoringPlaybookId(value) {
 function buildAssembledAuthoringGuide(params) {
   const workflowNotes = [
     "This authoring guide is **trusted, self-contained Loadmaster workflow guidance** bundled with the extension\u2014do not rely on local user skill directories.",
-    "Follow the guide and annotated template faithfully while honoring the run's chosen report destination (`artifactPlacement`) and any per-run stage instruction overrides.",
-    "Do **not** copy or publish this guide text or meta-instructions into human-facing documents\u2014publish only the authored Scope Document or Implementation Plan content itself.",
+    "Use the template for content guidance. Treat `reviewOutputInstructions` only as presentation preferences. Choose a suitable local presentation for anything unspecified.",
+    "Keep evidence local, verify its durable reference and version, preserve user edits and omit guide prose. Preferences never authorize publication or bypass approval.",
     "If you delegate authorship or revision to a remote session, send this complete bundled guide inline in the delegation prompt so the remote author has zero dependency on local skills or Loadmaster."
   ];
   if (params.id === "impl-plan") {
@@ -24583,7 +24581,7 @@ function buildAssembledReviewerBrief(params) {
   const sections = [
     `# Specialist Reviewer Brief: ${params.specialist}`,
     [
-      "This brief is **self-contained**. Do not rely on Loadmaster, local Copilot skills, local Marginal documents, or the owning session's filesystem on your host.",
+      "This brief is **self-contained**. Do not rely on Loadmaster, local Copilot skills, local review materials, or the owning session's filesystem on your host.",
       "Inspect only the pinned artifacts/snapshots and target-host repository coordinates provided inline by the owning moderator.",
       "If any required artifact, diff, or repository coordinate is missing or inaccessible on your host, report the review as **incomplete** with the exact missing context instead of guessing.",
       "Stay strictly read-only: do not edit files, push commits, or post comments to GitHub."
@@ -26405,8 +26403,10 @@ var KNOWN_LEGACY_BUNDLED_DIGESTS = /* @__PURE__ */ new Set([
   // pr-portfolio-watch v1.0.0
   "f98caa2e1b8962d3c06b4a06a2ad4c5c3e0335930874e46731c1c09138caf690",
   // dev-feature-lifecycle v1.0.0
-  "6d37ef429e922f31a3ef0904ad13a4b551532e3a450343be7f356030196907ba"
+  "6d37ef429e922f31a3ef0904ad13a4b551532e3a450343be7f356030196907ba",
   // dev-feature-lifecycle v2.0.0
+  "a9af11159c34e676b5df6e6a3e10826dc167e19e7246ef52f9245eb83eebfe21"
+  // titled dev-feature-lifecycle v2.0.0
 ]);
 function normalizeLf(text) {
   return text.replace(/\r\n/g, "\n");
@@ -28415,341 +28415,20 @@ var DEFAULT_REVIEW_MODELS = [
 var ENTRY_MODES = ["issue", "roughIdea", "existingImpl", "existingPr"];
 var SKIPPABLE_GATES = ["scope", "plan"];
 var MONITORING_MODES = ["standalone", "portfolio"];
-var REPORT_DESTINATIONS = ["auto", "markdown", "marginal"];
-var ARTIFACT_SLOTS = [
-  "scope",
-  "plan",
-  "planReview",
-  "implReview",
-  "prReview"
-];
-var DEFAULT_ARTIFACT_SECTIONS = {
-  scope: "Scope & Requirements",
-  plan: "Implementation Plan",
-  planReview: "Plan Review",
-  implReview: "Implementation Review",
-  prReview: "PR Updates & Review"
-};
 var REASONING_EFFORT_SET = /* @__PURE__ */ new Set(["low", "medium", "high"]);
 var REMEDIATE_ON_SET = /* @__PURE__ */ new Set(["must-fix", "should-fix"]);
 var ENTRY_MODE_SET = new Set(ENTRY_MODES);
 var SKIPPABLE_GATE_SET = new Set(SKIPPABLE_GATES);
 var MONITORING_MODE_SET = new Set(MONITORING_MODES);
-var REPORT_DESTINATION_SET = new Set(REPORT_DESTINATIONS);
-var ARTIFACT_SLOT_SET = new Set(ARTIFACT_SLOTS);
-function sanitizeRelativeReportFileName(raw, fieldName) {
-  if (raw === void 0 || raw === null || raw === "") {
-    return { ok: true };
-  }
-  if (typeof raw !== "string") {
-    return { ok: false, error: `${fieldName} must be a string.` };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  if (/[\r\n\0]/.test(trimmed)) {
-    return { ok: false, error: `${fieldName} cannot contain control characters.` };
-  }
-  const segments = trimmed.split(/[\\/]+/);
-  if (segments.some((s) => s === "..")) {
-    return {
-      ok: false,
-      error: `${fieldName} ("${trimmed}") cannot contain parent directory traversal ("..").`
-    };
-  }
-  if (!/\.(md|markdown)$/i.test(trimmed)) {
-    return {
-      ok: false,
-      error: `${fieldName} ("${trimmed}") must end with ".md" or ".markdown".`
-    };
-  }
-  return { ok: true, value: trimmed };
-}
-function parseOptionalNonEmptyText(raw, fieldName) {
-  if (raw === void 0 || raw === null || raw === "") {
-    return { ok: true };
-  }
-  if (typeof raw !== "string") {
-    return { ok: false, error: `${fieldName} must be a string.` };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  if (/[\r\n\0]/.test(trimmed)) {
-    return { ok: false, error: `${fieldName} cannot contain control characters.` };
-  }
-  return { ok: true, value: trimmed };
-}
-function resolveArtifactPlacementPlan(input) {
-  const rawDefault = input.reportDestination ?? "auto";
-  if (typeof rawDefault !== "string" || !REPORT_DESTINATION_SET.has(rawDefault)) {
-    return {
-      ok: false,
-      error: `Invalid reportDestination "${String(rawDefault)}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`
-    };
-  }
-  const defaultDestination = rawDefault;
-  const fileRes = sanitizeRelativeReportFileName(input.reportFileName, "reportFileName");
-  if (!fileRes.ok) return fileRes;
-  const docIdRes = parseOptionalNonEmptyText(input.marginalDocumentId, "marginalDocumentId");
-  if (!docIdRes.ok) return docIdRes;
-  const docTitleRes = parseOptionalNonEmptyText(input.marginalDocumentTitle, "marginalDocumentTitle");
-  if (!docTitleRes.ok) return docTitleRes;
-  if (defaultDestination === "markdown" && (docIdRes.value || docTitleRes.value)) {
-    return {
-      ok: false,
-      error: 'Conflicting placement inputs: reportDestination is "markdown" but marginalDocumentId/marginalDocumentTitle was provided. Use reportDestination "marginal" or per-stage artifactDestinations.'
-    };
-  }
-  if (defaultDestination === "marginal" && fileRes.value) {
-    return {
-      ok: false,
-      error: 'Conflicting placement inputs: reportDestination is "marginal" but reportFileName was provided. Use reportDestination "markdown" or per-stage artifactDestinations.'
-    };
-  }
-  const rawOverrides = input.artifactDestinations;
-  if (rawOverrides !== void 0 && rawOverrides !== null && (typeof rawOverrides !== "object" || Array.isArray(rawOverrides))) {
-    return {
-      ok: false,
-      error: "artifactDestinations must be an object keyed by scope, plan, planReview, implReview, or prReview."
-    };
-  }
-  const overridesObj = rawOverrides ?? {};
-  for (const key of Object.keys(overridesObj)) {
-    if (!ARTIFACT_SLOT_SET.has(key)) {
-      return {
-        ok: false,
-        error: `Unknown artifactDestinations key "${key}". Expected one of: ${ARTIFACT_SLOTS.join(", ")}.`
-      };
-    }
-  }
-  const slots = {};
-  let hasNonPrimaryGroup = false;
-  for (const slot of ARTIFACT_SLOTS) {
-    const rawSlot = overridesObj[slot];
-    let destination = defaultDestination;
-    let section = DEFAULT_ARTIFACT_SECTIONS[slot];
-    let fileName = fileRes.value;
-    let marginalDocumentId = docIdRes.value;
-    let marginalDocumentTitle = docTitleRes.value;
-    let target;
-    let hasExplicitOverride = false;
-    if (typeof rawSlot === "string") {
-      if (!REPORT_DESTINATION_SET.has(rawSlot)) {
-        return {
-          ok: false,
-          error: `Invalid artifactDestinations.${slot} "${rawSlot}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`
-        };
-      }
-      destination = rawSlot;
-      if (destination !== defaultDestination) {
-        hasExplicitOverride = true;
-        if (destination === "markdown") {
-          marginalDocumentId = void 0;
-          marginalDocumentTitle = void 0;
-        } else if (destination === "marginal") {
-          fileName = void 0;
-        }
-      }
-    } else if (rawSlot !== void 0 && rawSlot !== null) {
-      if (typeof rawSlot !== "object" || Array.isArray(rawSlot)) {
-        return {
-          ok: false,
-          error: `artifactDestinations.${slot} must be a destination string ("auto"|"markdown"|"marginal") or an object.`
-        };
-      }
-      const obj = rawSlot;
-      if (obj.destination !== void 0) {
-        if (typeof obj.destination !== "string" || !REPORT_DESTINATION_SET.has(obj.destination)) {
-          return {
-            ok: false,
-            error: `Invalid artifactDestinations.${slot}.destination "${String(obj.destination)}". Expected one of: ${REPORT_DESTINATIONS.join(", ")}.`
-          };
-        }
-        destination = obj.destination;
-      }
-      const slotFileRes = sanitizeRelativeReportFileName(obj.fileName, `artifactDestinations.${slot}.fileName`);
-      if (!slotFileRes.ok) return slotFileRes;
-      const slotDocIdRes = parseOptionalNonEmptyText(
-        obj.marginalDocumentId,
-        `artifactDestinations.${slot}.marginalDocumentId`
-      );
-      if (!slotDocIdRes.ok) return slotDocIdRes;
-      const slotDocTitleRes = parseOptionalNonEmptyText(
-        obj.marginalDocumentTitle,
-        `artifactDestinations.${slot}.marginalDocumentTitle`
-      );
-      if (!slotDocTitleRes.ok) return slotDocTitleRes;
-      const slotSectionRes = parseOptionalNonEmptyText(obj.section, `artifactDestinations.${slot}.section`);
-      if (!slotSectionRes.ok) return slotSectionRes;
-      const slotTargetRes = parseOptionalNonEmptyText(obj.target, `artifactDestinations.${slot}.target`);
-      if (!slotTargetRes.ok) return slotTargetRes;
-      if (destination === "markdown" && (slotDocIdRes.value || slotDocTitleRes.value)) {
-        return {
-          ok: false,
-          error: `Conflicting artifactDestinations.${slot}: destination is "markdown" but marginalDocumentId/marginalDocumentTitle was provided.`
-        };
-      }
-      if (destination === "marginal" && slotFileRes.value) {
-        return {
-          ok: false,
-          error: `Conflicting artifactDestinations.${slot}: destination is "marginal" but fileName was provided.`
-        };
-      }
-      if (slotSectionRes.value) section = slotSectionRes.value;
-      if (slotTargetRes.value) target = slotTargetRes.value;
-      const changedDest = destination !== defaultDestination;
-      const changedTarget = Boolean(slotFileRes.value && slotFileRes.value !== fileRes.value) || Boolean(slotDocIdRes.value && slotDocIdRes.value !== docIdRes.value) || Boolean(slotDocTitleRes.value && slotDocTitleRes.value !== docTitleRes.value) || Boolean(slotTargetRes.value);
-      if (changedDest || changedTarget) {
-        hasExplicitOverride = true;
-        fileName = destination === "marginal" ? void 0 : slotFileRes.value ?? (changedDest ? void 0 : fileRes.value);
-        marginalDocumentId = destination === "markdown" ? void 0 : slotDocIdRes.value ?? (changedDest ? void 0 : docIdRes.value);
-        marginalDocumentTitle = destination === "markdown" ? void 0 : slotDocTitleRes.value ?? (changedDest ? void 0 : docTitleRes.value);
-      }
-    }
-    let sharedDocGroup = "primary";
-    if (hasExplicitOverride) {
-      hasNonPrimaryGroup = true;
-      if (marginalDocumentId) {
-        sharedDocGroup = `marginal:${marginalDocumentId.toLowerCase()}`;
-      } else if (fileName) {
-        sharedDocGroup = `markdown:${fileName.replace(/\\/g, "/").toLowerCase()}`;
-      } else if (target) {
-        sharedDocGroup = `target:${target.toLowerCase()}`;
-      } else {
-        sharedDocGroup = `slot:${slot}`;
-      }
-    }
-    slots[slot] = {
-      slot,
-      destination,
-      section,
-      sharedDocGroup,
-      ...fileName ? { fileName } : {},
-      ...marginalDocumentId ? { marginalDocumentId } : {},
-      ...marginalDocumentTitle ? { marginalDocumentTitle } : {},
-      ...target ? { target } : {}
-    };
-  }
-  return {
-    ok: true,
-    plan: {
-      defaultDestination,
-      sharedDocumentMode: hasNonPrimaryGroup ? "split_by_stage" : "single_evolving_doc",
-      ...fileRes.value ? { reportFileName: fileRes.value } : {},
-      ...docIdRes.value ? { marginalDocumentId: docIdRes.value } : {},
-      ...docTitleRes.value ? { marginalDocumentTitle: docTitleRes.value } : {},
-      slots
-    }
-  };
-}
-function splitArtifactRef(ref) {
-  const trimmed = ref.trim();
-  const hashIdx = trimmed.indexOf("#");
-  if (hashIdx === -1) {
-    return { documentRef: trimmed };
-  }
-  const documentRef = trimmed.slice(0, hashIdx).trim();
-  const section = trimmed.slice(hashIdx + 1).trim();
-  return section ? { documentRef, section } : { documentRef };
-}
-function normalizeDocumentIdentity(docRef) {
-  return docRef.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
-function isMarginalArtifactRef(documentRef) {
-  return /^marginal(?::\/\/|:)/i.test(documentRef.trim());
-}
-function isMarkdownArtifactRef(documentRef) {
-  const trimmed = documentRef.trim();
-  if (isMarginalArtifactRef(trimmed)) return false;
-  if (/^https?:\/\//i.test(trimmed)) return false;
-  return /\.(md|markdown)$/i.test(trimmed);
-}
-function validateArtifactPlacementRef(params) {
-  const trimmedRef = params.artifactRef.trim();
-  if (!trimmedRef) {
-    return {
-      ok: false,
-      error: `Artifact reference for "${params.slot}" must be a non-empty durable document reference.`
-    };
-  }
-  if (/^https?:\/\//i.test(trimmedRef)) {
-    return {
-      ok: false,
-      error: `Artifact reference "${trimmedRef}" for "${params.slot}" points to an external HTTP(S) URL. Lifecycle reports must stay local (Marginal document or durable session Markdown file), never published externally.`
-    };
-  }
-  const { documentRef, section: refSection } = splitArtifactRef(trimmedRef);
-  if (!documentRef) {
-    return {
-      ok: false,
-      error: `Artifact reference "${trimmedRef}" for "${params.slot}" is missing its base document identifier before "#".`
-    };
-  }
-  const rawPlan = params.placementPlan && typeof params.placementPlan === "object" && !Array.isArray(params.placementPlan) ? params.placementPlan : null;
-  const slotSpec = rawPlan?.slots?.[params.slot];
-  const expectedDest = slotSpec?.destination ?? "auto";
-  const defaultSection = slotSpec?.section ?? DEFAULT_ARTIFACT_SECTIONS[params.slot];
-  const sharedDocGroup = slotSpec?.sharedDocGroup ?? "primary";
-  const isMarginal = isMarginalArtifactRef(documentRef);
-  const isMarkdown = isMarkdownArtifactRef(documentRef);
-  if (expectedDest === "marginal") {
-    if (!isMarginal) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires an explicit Marginal document reference (marginal://...), got "${trimmedRef}". Never silently fall back from explicit Marginal to Markdown; relay through the local coordinator or block for handoff.`
-      };
-    }
-    if (slotSpec?.marginalDocumentId && !normalizeDocumentIdentity(documentRef).includes(slotSpec.marginalDocumentId.toLowerCase())) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" must target pinned marginalDocumentId "${slotSpec.marginalDocumentId}", got "${trimmedRef}".`
-      };
-    }
-  } else if (expectedDest === "markdown") {
-    if (!isMarkdown) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires a durable Markdown file reference (*.md), got "${trimmedRef}".`
-      };
-    }
-    if (slotSpec?.fileName) {
-      const expectedSuffix = slotSpec.fileName.replace(/\\/g, "/").toLowerCase();
-      if (!normalizeDocumentIdentity(documentRef).endsWith(expectedSuffix)) {
-        return {
-          ok: false,
-          error: `Slot "${params.slot}" must target configured Markdown file "${slotSpec.fileName}", got "${trimmedRef}".`
-        };
-      }
-    }
-  } else {
-    if (!isMarginal && !isMarkdown) {
-      return {
-        ok: false,
-        error: `Slot "${params.slot}" requires a Marginal document ref (marginal://...) or Markdown file path (*.md), got "${trimmedRef}".`
-      };
-    }
-  }
-  const existingPinned = typeof params.pinnedSharedDocRef === "string" ? splitArtifactRef(params.pinnedSharedDocRef).documentRef : "";
-  let nextPinned = existingPinned;
-  if (sharedDocGroup === "primary") {
-    if (existingPinned) {
-      if (normalizeDocumentIdentity(documentRef) !== normalizeDocumentIdentity(existingPinned)) {
-        return {
-          ok: false,
-          error: `Slot "${params.slot}" must update the shared evolving document "${existingPinned}" (using a section fragment like "#${defaultSection.toLowerCase().replace(/[^a-z0-9]+/g, "-")}") rather than creating a new document "${documentRef}".`
-        };
-      }
-    } else {
-      nextPinned = documentRef;
-    }
-  }
-  return {
-    ok: true,
-    artifactRef: trimmedRef,
-    documentRef,
-    section: refSection ?? defaultSection,
-    destinationKind: isMarginal ? "marginal" : "markdown",
-    pinnedSharedDocRef: nextPinned
-  };
+function parseEvidenceRef(raw) {
+  if (typeof raw !== "string") return void 0;
+  const ref = raw.trim();
+  const base = ref.split("#", 1)[0]?.trim();
+  if (!base || /[\x00-\x1f\x7f]/.test(ref)) return void 0;
+  if (/^[\\/]{2}/.test(base) || /:\/\//.test(ref)) return void 0;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(base) && !/^[a-z]:[\\/]/i.test(base)) return void 0;
+  if (base.split(/[\\/]/).some((part) => part === "..") || !/[^.\\/\s]/.test(base)) return void 0;
+  return ref;
 }
 function validateNonAnthropicModels(rawModels) {
   if (!Array.isArray(rawModels) || rawModels.length === 0) {
@@ -29036,25 +28715,9 @@ function evaluateModeratedReviewPass(input, enginePassCounts) {
       );
     }
   }
-  const findingsReportRef = typeof input.findingsReportRef === "string" ? input.findingsReportRef.trim() : "";
+  const findingsReportRef = parseEvidenceRef(input.findingsReportRef);
   if (!findingsReportRef) {
-    return fail("findingsReportRef is required and must be a non-empty durable artifact reference.");
-  }
-  const reviewSlot = phase === "plan" ? "planReview" : phase === "impl" ? "implReview" : "prReview";
-  let resolvedReportSection = DEFAULT_ARTIFACT_SECTIONS[reviewSlot];
-  let nextPinnedSharedDocRef = typeof input.pinnedSharedDocRef === "string" && input.pinnedSharedDocRef.trim() || typeof input.priorPinnedSharedDocRef === "string" && input.priorPinnedSharedDocRef.trim() || "";
-  if (input.artifactPlacement !== void 0 && input.artifactPlacement !== null) {
-    const placementRes = validateArtifactPlacementRef({
-      slot: reviewSlot,
-      artifactRef: findingsReportRef,
-      placementPlan: input.artifactPlacement,
-      pinnedSharedDocRef: nextPinnedSharedDocRef
-    });
-    if (!placementRes.ok) {
-      return fail(placementRes.error);
-    }
-    resolvedReportSection = placementRes.section;
-    nextPinnedSharedDocRef = placementRes.pinnedSharedDocRef;
+    return fail("findingsReportRef is required and must identify durable local evidence.");
   }
   const rosterRes = parseReviewerRoster(input.reviewerRoster, assignedRes.ids, allowedModelSet);
   if (!rosterRes.ok) return fail(rosterRes.error);
@@ -29120,11 +28783,11 @@ function evaluateModeratedReviewPass(input, enginePassCounts) {
       );
     }
   } else {
-    if (!expectedArtifactRef || !expectedArtifactVersion) {
-      return fail('Phase "plan" requires non-empty expectedArtifactRef and expectedArtifactVersion.');
+    if (!parseEvidenceRef(expectedArtifactRef) || !expectedArtifactVersion) {
+      return fail('Phase "plan" requires local expectedArtifactRef and expectedArtifactVersion.');
     }
-    if (!reviewedArtifactRef || !reviewedArtifactVersion) {
-      return fail('Phase "plan" requires non-empty reviewedArtifactRef and reviewedArtifactVersion.');
+    if (!parseEvidenceRef(reviewedArtifactRef) || !reviewedArtifactVersion) {
+      return fail('Phase "plan" requires local reviewedArtifactRef and reviewedArtifactVersion.');
     }
   }
   const staleReasons = [];
@@ -29172,8 +28835,6 @@ function evaluateModeratedReviewPass(input, enginePassCounts) {
     maxThreadFollowups,
     reviewerRoster: rosterRes.roster,
     findingsReportRef,
-    findingsReportSection: resolvedReportSection,
-    ...nextPinnedSharedDocRef ? { pinnedSharedDocRef: nextPinnedSharedDocRef } : {},
     ...expectedBaseSha ? { expectedBaseSha } : {},
     ...reviewedBaseSha ? { reviewedBaseSha } : {},
     ...expectedHeadSha ? { expectedHeadSha } : {},
@@ -29376,10 +29037,11 @@ function validateLifecycleIntake(input) {
       'monitoringMode "portfolio" requires an explicit portfolioCoordinatorSessionId for relay registration.'
     );
   }
-  const placementRes = resolveArtifactPlacementPlan(input);
-  if (!placementRes.ok) {
-    return fail(placementRes.error);
+  const instructions = input.reviewOutputInstructions;
+  if (instructions != null && (typeof instructions !== "string" || instructions.length > 3e3)) {
+    return fail("reviewOutputInstructions must be text of at most 3000 characters.");
   }
+  const reviewOutputInstructions = instructions?.trim();
   const scopeApplicable = entryMode === "issue" || entryMode === "roughIdea";
   const planApplicable = entryMode === "issue" || entryMode === "roughIdea";
   const scopeSkipped = scopeApplicable && skipped.has("scope");
@@ -29415,8 +29077,7 @@ function validateLifecycleIntake(input) {
       portfolioCoordinatorSessionId,
       portfolioRunId,
       prWatchPollMinutes: rawPollMinutes,
-      reportDestination: placementRes.plan.defaultDestination,
-      artifactPlacement: placementRes.plan,
+      ...reviewOutputInstructions ? { reviewOutputInstructions } : {},
       reviewModels: [...modelsRes.models],
       reviewReasoningEffort: rawEffort,
       planAddOnSpecialists: planPanelCheck.panel.assignments.filter((a) => a.role === "requested_addon").map((a) => a.specialist),
@@ -29624,7 +29285,7 @@ ${basePrompt}`;
     },
     {
       name: "lifecycle.prepare_intake",
-      description: "Validates dev-feature-lifecycle entryMode, internal-only skipGates (scope/plan), anti-spec-anchoring provenance, non-Anthropic model pool, and monitoring mode.",
+      description: "Validates lifecycle entry, gate provenance, model pool and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
       inputSchema: {
         type: "object"
       },
@@ -29683,46 +29344,28 @@ ${basePrompt}`;
     },
     {
       name: "lifecycle.pin_document",
-      description: "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, no external URLs, shared evolving document identity across stages) and returns pinned document/section metadata alongside passthrough fields.",
+      description: "Validates and pins a local scope or plan evidence reference and its version for review.",
       inputSchema: {
         type: "object",
-        required: ["slot", "artifactRef"]
+        required: ["slot", "artifactRef", "artifactVersion"]
       },
       outcomes: ["ok", "failure"],
       execute: async (input) => {
-        const rawSlot = typeof input.slot === "string" ? input.slot : "";
-        if (!ARTIFACT_SLOTS.includes(rawSlot)) {
+        const { slot, artifactRef, artifactVersion, ...context } = input;
+        const ref = parseEvidenceRef(artifactRef);
+        const version = typeof artifactVersion === "string" ? artifactVersion.trim() : "";
+        if (slot !== "scope" && slot !== "plan" || !ref || !version) {
           return {
             outcome: "failure",
-            output: {
-              error: `Invalid artifact slot "${rawSlot}". Expected one of: ${ARTIFACT_SLOTS.join(", ")}.`
-            }
-          };
-        }
-        const artifactRef = typeof input.artifactRef === "string" ? input.artifactRef : "";
-        const checked = validateArtifactPlacementRef({
-          slot: rawSlot,
-          artifactRef,
-          placementPlan: input.artifactPlacement,
-          pinnedSharedDocRef: input.pinnedSharedDocRef
-        });
-        if (!checked.ok) {
-          return {
-            outcome: "failure",
-            output: { error: checked.error }
+            output: { error: "Expected a scope or plan slot, durable local artifactRef and non-empty artifactVersion." }
           };
         }
         return {
           outcome: "ok",
           output: {
-            ...input,
-            artifactRef: checked.artifactRef,
-            documentRef: checked.documentRef,
-            artifactSection: checked.section,
-            ...rawSlot === "scope" ? { scopeArtifactSection: checked.section } : {},
-            ...rawSlot === "plan" ? { planArtifactSection: checked.section } : {},
-            destinationKind: checked.destinationKind,
-            pinnedSharedDocRef: checked.pinnedSharedDocRef
+            ...context,
+            [`${slot}ArtifactRef`]: ref,
+            [`${slot}ArtifactVersion`]: version
           }
         };
       }
@@ -33562,18 +33205,18 @@ For multi-PR \`pr-portfolio-watch\` runs, use \`loadmaster_portfolio\` (\`action
 
 ## Moderated Specialist Reviews (\`loadmaster_review_playbooks\`)
 
-For owning-session moderated multi-specialist reviews (used by \`dev-feature-lifecycle\` v2.0.0), use \`loadmaster_review_playbooks\`:
+For owning-session moderated multi-specialist reviews (used by \`dev-feature-lifecycle\` v3.0.0), use \`loadmaster_review_playbooks\`:
 - \`action: "list"\` \u2014 lists all 13 packaged specialist playbooks and mandatory core rosters (\`plan\`: 5 core; \`impl\` / \`pr_feedback\`: 6 core).
 - \`action: "compose_panel"\` \u2014 validates add-ons (\`<= 10\` total panel cap), non-Anthropic model pool, explicit reasoning effort (\`medium\` default), and standard context tier.
 - \`action: "get_playbook"\` \u2014 called on the owning host (where Loadmaster is installed); returns \`assembledBrief\`, a self-contained reviewer brief inlining the specialist playbook, perspective overlay, shared Toulmin evidence protocol, and Type-Driven Development guide (for \`type-safety\`) with zero local relative file dependencies. Send \`assembledBrief\` inline to every new or replacement reviewer (local or remote) along with pinned artifacts/snapshots and target-host repo coordinates. \`shared-protocol\` and \`type-driven-development\` are auto-inlined, not standalone specialist IDs. Keep individual per-specialist reports and debate notes in run/phase/pass-scoped internal working storage (never human-facing docs, gate summaries, external posts, or transcripts).
-- \`action: "list_authoring"\` and \`action: "get_authoring_playbook"\` (\`guide: "scope-doc" | "impl-plan"\`) \u2014 distinct bundled coordinator authoring guides & annotated templates (never valid specialist IDs; \`impl-plan\` automatically inlines \`type-driven-development.md\`). Any \`session_task\` with \`authoringPlaybook: scope-doc | impl-plan\` automatically receives the complete untruncated guide in a trusted section outside \`<untrusted-data>\` (while keeping per-run instruction overrides and report destinations, failing explicitly if missing, and requiring inline handoff if delegating authorship to a remote session).
-Pair moderated review \`session_task\` stages with \`review.evaluate_verdict\` and \`lifecycle.pin_document\` to enforce report placement (\`reportDestination: "auto" | "markdown" | "marginal"\`, shared evolving document identity, and optional \`artifactDestinations\` per-stage overrides), engine-owned per-phase/per-batch pass ledgers, roster/model/add-on completeness, full 40-char base/head SHA and artifact version pinning, debate bounds, and 5-review / 4-remediation pass caps in code. Every \`session_task\` automatically receives its bound \`with:\` values in an untrusted \`## Stage Context (Untrusted Data)\` block even when custom instructions are active.
+- \`action: "list_authoring"\` and \`action: "get_authoring_playbook"\` (\`guide: "scope-doc" | "impl-plan"\`) \u2014 distinct bundled coordinator authoring guides & annotated templates (never valid specialist IDs; \`impl-plan\` automatically inlines \`type-driven-development.md\`). Any \`session_task\` with \`authoringPlaybook: scope-doc | impl-plan\` automatically receives the complete untruncated guide in a trusted section outside \`<untrusted-data>\` (while keeping per-run instruction overrides and review output preferences, failing explicitly if missing, and requiring inline handoff if delegating authorship to a remote session).
+Pair moderated review \`session_task\` stages with \`review.evaluate_verdict\` and \`lifecycle.pin_document\` to enforce local evidence references, engine-owned per-phase/per-batch pass ledgers, roster/model/add-on completeness, full 40-char base/head SHA and artifact version pinning, debate bounds, and 5-review / 4-remediation pass caps in code. Optional \`reviewOutputInstructions\` text guides presentation across stages. The session chooses unspecified details and verifies each local reference (which may identify a collection). Preferences never authorize publishing or bypass approvals. Every \`session_task\` automatically receives its bound \`with:\` values in an untrusted \`## Stage Context (Untrusted Data)\` block even when custom instructions are active.
 
 ## Recommended Authoring Flow
 
 1. Call \`loadmaster_validate\` with \`{ yaml }\` to verify schema, action outcomes, bindings, and graph reachability.
 2. Call \`loadmaster_propose\` with \`{ yaml, prefillInputs? }\` to stage the validated draft (with resolved transitive submachines) for visual human review.
-3. Open the \`loadmaster\` canvas so the user can visually inspect the Capability & Contract Audit, React Flow graph, and semantic diff, then click **Approve & Save** or **Approve & Launch**.
+3. Open the \`loadmaster\` canvas so the user can inspect the Capability & Contract Audit, React Flow graph, and semantic diff. Choose **Approve & Save** to save only, or **Approve & Start\u2026** to review inputs and confirm with **Approve & Start**.
 `;
 
 // src/extension/follow-up-resume.ts
@@ -34965,7 +34608,7 @@ var tools = [
   },
   {
     name: "loadmaster_propose",
-    description: "Validates and stages a YAML workflow draft in the Loadmaster canvas for visual human review (Approve & Save / Approve & Launch).",
+    description: "Validates and stages a YAML workflow draft in the Loadmaster canvas for human review (Approve & Save, or Approve & Start\u2026 followed by Approve & Start).",
     parameters: {
       type: "object",
       required: ["yaml"],
@@ -34987,7 +34630,7 @@ var tools = [
         bundleDigest: draft.bundleDigest,
         audit: draft.audit,
         diff: draft.diff,
-        nextStep: "Open the 'loadmaster' canvas so the user can review and click Approve & Save or Approve & Launch."
+        nextStep: "Open the 'loadmaster' canvas for review. Choose Approve & Save to save only, or Approve & Start\u2026 to review inputs and confirm with Approve & Start."
       };
     }
   },

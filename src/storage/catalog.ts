@@ -32,6 +32,7 @@ export const KNOWN_LEGACY_BUNDLED_DIGESTS: ReadonlySet<string> = new Set([
   "ae711ef70b751e467fae29abba8273fc542ed53ef4977a26889b6e69e93b7e17", // pr-portfolio-watch v1.0.0
   "f98caa2e1b8962d3c06b4a06a2ad4c5c3e0335930874e46731c1c09138caf690", // dev-feature-lifecycle v1.0.0
   "6d37ef429e922f31a3ef0904ad13a4b551532e3a450343be7f356030196907ba", // dev-feature-lifecycle v2.0.0
+  "a9af11159c34e676b5df6e6a3e10826dc167e19e7246ef52f9245eb83eebfe21", // titled dev-feature-lifecycle v2.0.0
 ]);
 
 function normalizeLf(text: string): string {

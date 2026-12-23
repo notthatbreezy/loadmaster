@@ -93,32 +93,26 @@ export function extractGateProposal(currentInput: JsonValue | undefined): Extrac
 
   const scopeRef = asNonEmptyString(pick("scopeArtifactRef"));
   const scopeVer = asNonEmptyString(pick("scopeArtifactVersion"));
-  const scopeSection = asNonEmptyString(pick("scopeArtifactSection"));
   if (scopeRef) {
-    const verSuffix = scopeVer ? ` (v${scopeVer.replace(/^v/i, "")})` : "";
-    const secSuffix = scopeSection && !scopeRef.includes("#") ? ` § ${scopeSection}` : "";
+    const verSuffix = scopeVer ? ` (version ${scopeVer})` : "";
     fields.push({
       label: "Scope Artifact",
-      value: `${scopeRef}${secSuffix}${verSuffix}`,
+      value: `${scopeRef}${verSuffix}`,
       monospace: true,
     });
   }
 
   const planRef = asNonEmptyString(pick("planArtifactRef"));
   const planVer = asNonEmptyString(pick("planArtifactVersion"));
-  const planSection = asNonEmptyString(pick("planArtifactSection"));
   if (planRef) {
-    const verSuffix = planVer ? ` (v${planVer.replace(/^v/i, "")})` : "";
-    const secSuffix = planSection && !planRef.includes("#") ? ` § ${planSection}` : "";
+    const verSuffix = planVer ? ` (version ${planVer})` : "";
     fields.push({
       label: "Plan Artifact",
-      value: `${planRef}${secSuffix}${verSuffix}`,
+      value: `${planRef}${verSuffix}`,
       monospace: true,
     });
   }
 
-  addField("Report Destination", pick("reportDestination"));
-  addField("Shared Document", pick("pinnedSharedDocRef"), true);
   addField("PR URL", pick("prUrl"), true);
   addField("Event ID", pick("eventId") ?? pick("batchId"), true);
   addField("Repository", pick("repoPath"), true);
@@ -150,16 +144,7 @@ export function extractGateProposal(currentInput: JsonValue | undefined): Extrac
   addField("Plan Summary", pick("planSummary"));
   addField("Implementation Summary", pick("implementationSummary") ?? pick("fixSummary"));
   addField("Test Evidence", pick("testEvidence"));
-  const reportRef = asNonEmptyString(pick("findingsReportRef"));
-  const reportSection = asNonEmptyString(pick("findingsReportSection"));
-  if (reportRef) {
-    const secSuffix = reportSection && !reportRef.includes("#") ? ` § ${reportSection}` : "";
-    fields.push({
-      label: "Review Report",
-      value: `${reportRef}${secSuffix}`,
-      monospace: true,
-    });
-  }
+  addField("Review Report", pick("findingsReportRef"), true);
   addField("Review Synthesis", pick("findingsSummary"));
   addField("Dissent / Open Notes", pick("dissentSummary"));
   addField("Escalation Reason", pick("escalationReason"));

@@ -1265,7 +1265,7 @@ const tools: ExtensionTools = [
   {
     name: "loadmaster_propose",
     description:
-      "Validates and stages a YAML workflow draft in the Loadmaster canvas for visual human review (Approve & Save / Approve & Launch).",
+      "Validates and stages a YAML workflow draft in the Loadmaster canvas for human review (Approve & Save, or Approve & Start… followed by Approve & Start).",
     parameters: {
       type: "object",
       required: ["yaml"],
@@ -1290,7 +1290,7 @@ const tools: ExtensionTools = [
         bundleDigest: draft.bundleDigest,
         audit: draft.audit,
         diff: draft.diff,
-        nextStep: "Open the 'loadmaster' canvas so the user can review and click Approve & Save or Approve & Launch.",
+        nextStep: "Open the 'loadmaster' canvas for review. Choose Approve & Save to save only, or Approve & Start… to review inputs and confirm with Approve & Start.",
       };
     },
   },

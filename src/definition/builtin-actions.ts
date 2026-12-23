@@ -86,7 +86,7 @@ export const BUILTIN_ACTION_SPECS: readonly BuiltinActionSpec[] = [
   {
     name: "lifecycle.prepare_intake",
     description:
-      "Validates dev-feature-lifecycle entryMode (issue/roughIdea/existingImpl/existingPr), enforces internal-only skipGates (scope/plan), records anti-spec-anchoring provenance, and validates review models and monitoring mode.",
+      "Validates lifecycle entry, internal-only skipGates (scope/plan), review models and monitoring mode. Carries optional reviewOutputInstructions as presentation preferences only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -105,11 +105,7 @@ export const BUILTIN_ACTION_SPECS: readonly BuiltinActionSpec[] = [
         monitoringMode: { type: "string", enum: ["standalone", "portfolio"] },
         portfolioCoordinatorSessionId: { type: "string" },
         portfolioRunId: { type: "string" },
-        reportDestination: { type: "string", enum: ["auto", "markdown", "marginal"] },
-        reportFileName: { type: "string" },
-        marginalDocumentId: { type: "string" },
-        marginalDocumentTitle: { type: "string" },
-        artifactDestinations: { type: "object" },
+        reviewOutputInstructions: { type: ["string", "null"], maxLength: 3000 },
       },
     },
     outcomes: ["issue", "rough_idea", "existing_impl", "existing_pr", "failure"],
@@ -117,15 +113,14 @@ export const BUILTIN_ACTION_SPECS: readonly BuiltinActionSpec[] = [
   {
     name: "lifecycle.pin_document",
     description:
-      "Validates an artifact reference against the resolved artifactPlacement plan (explicit Marginal vs Markdown, shared evolving document identity) and returns pinned document/section metadata.",
+      "Validates and pins a local scope or plan evidence reference and its version for review.",
     inputSchema: {
       type: "object",
-      required: ["slot", "artifactRef"],
+      required: ["slot", "artifactRef", "artifactVersion"],
       properties: {
-        slot: { type: "string", enum: ["scope", "plan", "planReview", "implReview", "prReview"] },
-        artifactRef: { type: "string" },
-        artifactPlacement: { type: "object" },
-        pinnedSharedDocRef: { type: "string" },
+        slot: { type: "string", enum: ["scope", "plan"] },
+        artifactRef: { type: "string", minLength: 1 },
+        artifactVersion: { type: "string", minLength: 1 },
       },
     },
     outcomes: ["ok", "failure"],
@@ -160,7 +155,7 @@ export const BUILTIN_ACTION_SPECS: readonly BuiltinActionSpec[] = [
       "Deterministic code-enforced verdict evaluator for owning-session moderated reviews: enforces core roster coverage, <=10 panel cap, non-Anthropic pool, debate bounds, revision pinning / stale-signoff invalidation, incomplete-panel never-clean, and 5-review / 4-remediation caps.",
     inputSchema: {
       type: "object",
-      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed"],
+      required: ["phase", "assignedSpecialists", "completedSpecialists", "modelsUsed", "findingsReportRef", "reviewerRoster"],
       properties: {
         phase: { type: "string", enum: ["plan", "impl", "pr_feedback"] },
         batchId: { type: "string" },
@@ -180,7 +175,10 @@ export const BUILTIN_ACTION_SPECS: readonly BuiltinActionSpec[] = [
         reviewedHeadSha: { type: "string" },
         expectedArtifactRef: { type: "string" },
         reviewedArtifactRef: { type: "string" },
-        findingsReportRef: { type: "string" },
+        expectedArtifactVersion: { type: "string" },
+        reviewedArtifactVersion: { type: "string" },
+        findingsReportRef: { type: "string", minLength: 1, description: "Verified local evidence path or identifier." },
+        reviewerRoster: { type: "array" },
         findingsSummary: { type: "string" },
         dissentSummary: { type: "string" },
       },

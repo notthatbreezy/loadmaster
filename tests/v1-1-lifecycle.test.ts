@@ -164,7 +164,7 @@ states:
     }
   });
 
-  it("parses bundled dev-feature-lifecycle.yaml v2.0.0 and reports capabilities", () => {
+  it("parses bundled dev-feature-lifecycle.yaml v3.0.0 and reports capabilities", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lm-v11-cat-"));
     try {
       const catalog = new WorkflowCatalog({ globalDir: tmp });
@@ -174,7 +174,7 @@ states:
       if (!resolved.ok) throw new Error(resolved.error);
       const bundle = resolved.bundle;
       expect(bundle.rootName).toBe("dev-feature-lifecycle");
-      expect(bundle.root.metadata.version).toBe("2.0.0");
+      expect(bundle.root.metadata.version).toBe("3.0.0");
 
       const audit = buildCapabilityAudit(bundle.root);
       expect(audit.hasSessionTasks).toBe(true);
