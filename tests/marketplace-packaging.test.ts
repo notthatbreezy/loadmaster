@@ -84,6 +84,16 @@ describe("Marketplace data durability", () => {
     expect(fs.existsSync(path.join(home, "loadmaster", "workflows"))).toBe(false);
   });
 
+  it("refuses redirected legacy or destination data directories without writing outside the home", () => {
+    const home = makeHome();
+    const other = makeHome();
+    put(home, "extensions/loadmaster/workflows/custom.yaml", "legacy");
+    fs.mkdirSync(path.join(home, "loadmaster"), { recursive: true });
+    fs.symlinkSync(other, path.join(home, "loadmaster", "workflows"), process.platform === "win32" ? "junction" : "dir");
+    expect(() => migrateLegacyData(home)).toThrow(/symbolic link/);
+    expect(fs.readdirSync(other)).toEqual([]);
+  });
+
   it("preserves customized and removed seed workflows across upgrades", () => {
     const home = makeHome();
     const globalDir = getGlobalCatalogDir(home);

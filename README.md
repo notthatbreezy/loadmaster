@@ -52,7 +52,7 @@ npm run package:stage
 npm run package:check
 ```
 
-Use your configured approved npm feed; no SDK npm dependency is installed. `typecheck` discovers the host's SDK declarations; contributors may supply `COPILOT_SDK_PATH` when their host is installed elsewhere. Normal builds write only ignored `dist/`. `package:stage` builds from source and replaces the generated `extensions/loadmaster/` tree with the extension, canvas, six workflow seeds, both playbook sets, and third-party notices. `package:check` rebuilds and compares every byte and filename, failing on stale or extra packaged files. Run it before committing release assets.
+Use your configured approved npm feed; no SDK npm dependency is installed. `typecheck` discovers the host's SDK declarations; contributors may supply `COPILOT_SDK_PATH` when their host is installed elsewhere. Normal builds write only ignored `dist/`. `package:stage` builds from source and replaces the generated `extensions/loadmaster/` tree with the extension, canvas, six workflow seeds, both playbook sets, and third-party notices. Release text uses LF line endings across platforms. `package:check` rebuilds and compares every byte and filename, failing on stale or extra packaged files. Run it before committing release assets.
 
 For a contributor-only user install, `npm run install:user` rebuilds and uses the same release-file staging logic, preserving legacy mutable directories and custom files. It replaces bundled files at their shipped paths, so back up edited bundled playbooks first. Disable any marketplace copy before reloading. For isolated testing, use a temporary `COPILOT_HOME`; normal users do not need this setting.
 

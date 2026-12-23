@@ -23,6 +23,11 @@ export function releaseFiles() {
   }
   addTree(path.join(root, "playbooks"), "playbooks");
   files.set("THIRD_PARTY_NOTICES.md", fs.readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md")));
+  for (const [name, bytes] of files) {
+    if (/\.(?:mjs|js|css|html|md|ya?ml)$/.test(name)) {
+      files.set(name, Buffer.from(bytes.toString("utf8").replace(/\r+\n/g, "\n")));
+    }
+  }
   return files;
 }
 
