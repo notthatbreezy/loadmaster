@@ -34,6 +34,6 @@ For ongoing work, [watch a pull request](docs/how-to/watch-pr.md). Unchanged che
 
 Use **Run History** to follow progress, pause or resume a run, and revisit completed steps.
 
-[Explore six built-in workflows](docs/starters.md) · [Create your own workflow](docs/how-to/create-workflow.md) · [Read the documentation](docs/index.md)
+[Explore six built-in workflows](docs/starters.md) · [Create your own workflow](docs/how-to/create-workflow.md) · [Read the documentation](https://notthatbreezy.github.io/loadmaster/)
 
 [Contributing](CONTRIBUTING.md)
