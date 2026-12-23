@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { setImmediate } from "node:timers/promises";
+import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubApiClient } from "../src/actions/github-pr.js";
 import {
   buildInitialFormValues,
@@ -39,6 +40,9 @@ import { TraceStore, type PendingGateInfo } from "../src/storage/trace-store.js"
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const REPO_WORKFLOWS = path.join(REPO_ROOT, "workflows");
 const REPO_PLAYBOOKS_ROOT = path.join(REPO_ROOT, "playbooks");
+
+// Synchronous replay simulations must let the worker's pending IPC responses drain.
+afterEach(() => setImmediate());
 
 const BASE_SHA = "0000000000000000000000000000000000000001";
 const HEAD_SHA_1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

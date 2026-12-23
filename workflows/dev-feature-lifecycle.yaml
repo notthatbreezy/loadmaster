@@ -2,6 +2,7 @@ apiVersion: loadmaster/v1
 kind: StateMachine
 metadata:
   name: dev-feature-lifecycle
+  title: Agent Implementation Lifecycle
   version: "2.0.0"
   description: >-
     End-to-end feature delivery workflow for a developer shipping from a GitHub
@@ -2097,4 +2098,4 @@ states:
     type: terminal
     title: Failed
     status: failed
-    summary: Dev Feature Lifecycle encountered an unrecoverable validation or execution error.
+    summary: Agent Implementation Lifecycle encountered an unrecoverable validation or execution error.

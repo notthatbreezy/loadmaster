@@ -241,6 +241,7 @@ export interface CapabilityAudit {
   readonly terminalStates: readonly { readonly id: string; readonly status: TerminalStatus }[];
   readonly requiredInputs: readonly string[];
   readonly highlights: readonly string[];
+  readonly executableActions?: Readonly<Record<string, PinnedActionIdentity>>;
 }
 
 export type DiffBadge = "added" | "modified" | "removed" | "unchanged";
@@ -282,4 +283,12 @@ export interface PinnedDefinitionBundle {
   readonly rootYaml: string;
   readonly root: StateMachineDefinition;
   readonly submachines: Readonly<Record<string, PinnedSubmachineEntry>>;
+  readonly actionIdentities?: Readonly<Record<string, PinnedActionIdentity>>;
+}
+
+export interface PinnedActionIdentity {
+  readonly pluginId: string;
+  readonly version: string;
+  readonly digest: string;
+  readonly trustMode: "hash" | "directory";
 }

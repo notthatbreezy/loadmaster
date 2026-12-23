@@ -166,6 +166,9 @@ export class WorkflowCatalog {
   private readonly workspaceDir?: string;
   private readonly enableWorkspace: boolean;
   private readonly knownActions?: ReadonlySet<string>;
+  private readonly actionOutcomes?: ReadonlyMap<string, ReadonlySet<string>>;
+  private readonly actionIdentities: Readonly<Record<string, import("../definition/types.js").PinnedActionIdentity>>;
+  private readonly assertActionIntegrity?: (name: string) => void;
   private readonly legacyBundledDigests: ReadonlySet<string>;
 
   constructor(options?: {
@@ -173,12 +176,18 @@ export class WorkflowCatalog {
     workspaceDir?: string;
     enableWorkspace?: boolean;
     knownActions?: ReadonlySet<string>;
+    actionOutcomes?: ReadonlyMap<string, ReadonlySet<string>>;
+    actionIdentities?: Readonly<Record<string, import("../definition/types.js").PinnedActionIdentity>>;
+    assertActionIntegrity?: (name: string) => void;
     legacyBundledDigests?: ReadonlySet<string>;
   }) {
     this.globalDir = options?.globalDir ?? getGlobalCatalogDir();
     this.workspaceDir = options?.workspaceDir;
     this.enableWorkspace = Boolean(options?.enableWorkspace);
     this.knownActions = options?.knownActions;
+    this.actionOutcomes = options?.actionOutcomes;
+    this.actionIdentities = options?.actionIdentities ?? {};
+    this.assertActionIntegrity = options?.assertActionIntegrity;
     this.legacyBundledDigests = options?.legacyBundledDigests ?? KNOWN_LEGACY_BUNDLED_DIGESTS;
     mkdirSync(this.globalDir, { recursive: true });
     mkdirSync(join(this.globalDir, "revisions"), { recursive: true });
@@ -219,7 +228,7 @@ export class WorkflowCatalog {
     for (const file of files) {
       const target = join(this.globalDir, file);
       const content = readFileSync(join(bundledDir, file), "utf8");
-      const bundledParsed = parseStateMachineYaml(content, { knownActions: this.knownActions });
+      const bundledParsed = parseStateMachineYaml(content, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
       if (!bundledParsed.ok) continue;
       const bundledNorm = normalizeLf(content);
       const bundledDigest = sha256Lf(bundledNorm);
@@ -279,7 +288,7 @@ export class WorkflowCatalog {
       for (const file of files) {
         const filePath = join(dir, file);
         const yaml = readFileSync(filePath, "utf8");
-        const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions });
+        const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
         if (!parsed.ok) {
           invalidFiles.push({ filePath, diagnostics: [...parsed.diagnostics] });
           continue;
@@ -295,7 +304,7 @@ export class WorkflowCatalog {
           source,
           filePath,
           updatedAt: new Date().toISOString(),
-          audit: buildCapabilityAudit(def, resolved.ok ? resolved.bundle.submachines : undefined),
+          audit: buildCapabilityAudit(def, resolved.ok ? resolved.bundle.submachines : undefined, this.actionIdentities),
         };
         const existing = byName.get(entry.name) ?? [];
         existing.push(entry);
@@ -347,6 +356,7 @@ export class WorkflowCatalog {
       const yaml = readFileSync(target, "utf8");
       const parsed = parseStateMachineYaml(yaml, {
         knownActions: this.knownActions ?? DEFAULT_KNOWN_ACTIONS,
+        actionOutcomes: this.actionOutcomes,
       });
       if (!parsed.ok) continue;
       return {
@@ -358,7 +368,7 @@ export class WorkflowCatalog {
         source,
         filePath: target,
         updatedAt: new Date().toISOString(),
-        audit: buildCapabilityAudit(parsed.value),
+        audit: buildCapabilityAudit(parsed.value, undefined, this.actionIdentities),
         yaml,
         definition: parsed.value,
       };
@@ -372,7 +382,7 @@ export class WorkflowCatalog {
   ):
     | { ok: true; saved: CatalogLoadedDefinition }
     | { ok: false; code: "validation_failed" | "revision_conflict"; diagnostics: ValidationDiagnostic[]; message: string } {
-    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions });
+    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
     if (!parsed.ok) {
       return {
         ok: false,
@@ -417,7 +427,7 @@ export class WorkflowCatalog {
         source: "global",
         filePath: latestPath,
         updatedAt: new Date().toISOString(),
-        audit: buildCapabilityAudit(def),
+        audit: buildCapabilityAudit(def, undefined, this.actionIdentities),
         yaml,
         definition: def,
       },
@@ -466,6 +476,7 @@ export class WorkflowCatalog {
   ): { ok: true; draft: ProposedDraft } | { ok: false; diagnostics: ValidationDiagnostic[] } {
     const parsed = parseStateMachineYaml(yaml, {
       knownActions: this.knownActions ?? DEFAULT_KNOWN_ACTIONS,
+      actionOutcomes: this.actionOutcomes,
     });
     if (!parsed.ok) {
       return { ok: false, diagnostics: [...parsed.diagnostics] };
@@ -511,7 +522,7 @@ export class WorkflowCatalog {
         bundle,
         yaml,
         definition: def,
-        audit: buildCapabilityAudit(def, bundle.submachines),
+        audit: buildCapabilityAudit(def, bundle.submachines, bundle.actionIdentities),
         diff,
         diagnostics,
         ...(prefilledInputs ? { prefilledInputs } : {}),
@@ -537,7 +548,7 @@ export class WorkflowCatalog {
   resolveBundleFromYaml(
     yaml: string,
   ): { ok: true; bundle: PinnedDefinitionBundle } | { ok: false; error: string } {
-    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions });
+    const parsed = parseStateMachineYaml(yaml, { knownActions: this.knownActions, actionOutcomes: this.actionOutcomes });
     if (!parsed.ok) {
       return {
         ok: false,
@@ -553,7 +564,7 @@ export class WorkflowCatalog {
       source: "global",
       filePath: resolve(this.globalDir, `${parsed.value.metadata.name}.yaml`),
       updatedAt: new Date().toISOString(),
-      audit: buildCapabilityAudit(parsed.value),
+      audit: buildCapabilityAudit(parsed.value, undefined, this.actionIdentities),
       yaml,
       definition: parsed.value,
     };
@@ -623,8 +634,17 @@ export class WorkflowCatalog {
       .sort()
       .map((k) => `${k}:${submachines[k]!.digest}`)
       .join("|");
+    const usedActions = new Set([rootLoaded.definition, ...Object.values(submachines).map((s) => s.definition)]
+      .flatMap((def) => Object.values(def.states).flatMap((st) => st.type === "action" ? [st.action] : [])));
+    const actionIdentities = Object.fromEntries([...usedActions].sort()
+      .flatMap((name) => this.actionIdentities[name] ? [[name, this.actionIdentities[name]]] : []));
+    try {
+      for (const name of usedActions) this.assertActionIntegrity?.(name);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
     const bundleDigest = computeContentDigest(
-      `v${ENGINE_FORMAT_VERSION}|${rootLoaded.digest}|${sortedSubDigests}`,
+      `v${ENGINE_FORMAT_VERSION}|${rootLoaded.digest}|${sortedSubDigests}${Object.keys(actionIdentities).length ? `|${JSON.stringify(actionIdentities)}` : ""}`,
     );
 
     return {
@@ -638,6 +658,7 @@ export class WorkflowCatalog {
         rootYaml: rootLoaded.yaml,
         root: rootLoaded.definition,
         submachines,
+        ...(Object.keys(actionIdentities).length ? { actionIdentities } : {}),
       },
     };
   }

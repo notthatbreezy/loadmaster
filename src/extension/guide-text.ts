@@ -50,7 +50,7 @@ states:
 
 All states support optional \`title\`, \`description\`, \`stage: { id, label?, category?: "agent" | "sot_review" | "human_gate" | "watch" | "action" }\`, \`metadata\`, \`maxVisits\`, \`inputSchema\`, and \`outputSchema\`.
 
-1. \`action\` — runs a built-in deterministic action (zero LLM turns).
+1. \`action\` — runs a built-in or explicitly installed/trusted executable action (zero LLM turns in the engine).
    - Fields: \`action\`, \`with\` (bindings), \`transitions\` (outcomes must belong to the action's declared outcome set).
 2. \`decision\` — deterministic branching using declarative predicates (zero LLM turns).
    - Fields: \`cases: [{ when: <Condition | Condition[]>, outcome: <name> }]\`, \`defaultOutcome\`, \`transitions\`.
@@ -68,6 +68,22 @@ All states support optional \`title\`, \`description\`, \`stage: { id, label?, c
 8. \`terminal\` — ends execution (\`status: succeeded | blocked | failed\`), optional \`summary\`, optional \`output\`.
 
 ## Bindings & Templates (Zero Eval)
+
+## Executable Action Plugins
+
+The \`loadmaster_guide\` result lists currently trusted \`executableActions\` with schemas,
+outcomes and SHA-256 identities, plus \`pluginDiagnostics\`. Use only these registered names.
+Third-party code has full local privileges; Loadmaster provides no sandbox.
+YAML never contains inline executable code or plugin paths and cannot install, trust,
+enable a directory or elevate permissions. Mere validation/catalog inspection never imports code.
+The operator installs/approves plugins using the separate local \`action-admin.mjs\` CLI;
+never offer approval as a workflow or agent stage. Reviewed/launched bundles pin exact
+manifest, executable and local configuration content, including transitive submachine actions.
+Missing, changed or revoked required artifacts stop launch/resume explicitly.
+Author/install/update/revoke instructions and the versioned TypeScript contract ship in
+\`action-api/\`; the optional Git example ships in \`action-examples/git-branch/\` and is never seeded or trusted automatically.
+
+## Binding Rules
 
 - Pointer binding: \`{ "$bind": "/inputs/prUrl" }\` or \`{ "$bind": "/states/poll_pr/output/headSha" }\` or \`{ "$bind": "/input/..." }\`
 - Template binding (single-key object): \`{ "$template": "PR {{inputs.prUrl}} updated" }\`

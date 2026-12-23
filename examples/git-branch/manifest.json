@@ -1,0 +1,60 @@
+{
+  "apiVersion": "loadmaster/action-plugin/v1",
+  "id": "git-branch",
+  "version": "1.0.0",
+  "description": "Optional first-party example: read-only Git branch polling with acknowledged, session-scoped review cursors.",
+  "actions": [
+    {
+      "name": "git.branch.poll",
+      "description": "Poll a user-configured local repository/remote alias; silently baseline, then claim the complete new range for review.",
+      "inputSchema": {
+        "type": "object", "additionalProperties": false, "required": ["repository", "branch"],
+        "properties": {
+          "repository": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$" },
+          "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "watchKey": { "type": "string", "minLength": 1, "maxLength": 128, "default": "default" },
+          "startSha": { "type": "string", "pattern": "^(?:|[a-f0-9]{40}|[a-f0-9]{64})$", "default": "" }
+        }
+      },
+      "outputSchema": {
+        "type": "object", "additionalProperties": false, "required": ["repository", "branch"],
+        "properties": {
+          "repository": { "type": "string" }, "branch": { "type": "string" },
+          "scope": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "from": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
+          "to": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
+          "rewrite": { "type": "boolean" }, "observedVisitKey": { "type": "string" },
+          "revision": { "type": "integer", "minimum": 1 }, "cacheDirectory": { "type": "string" }
+        }
+      },
+      "outcomes": ["unchanged", "changed", "busy", "failure"]
+    },
+    {
+      "name": "git.branch.acknowledge",
+      "description": "Advance only the claimed observed SHA after an engine-recorded successful review task.",
+      "inputSchema": {
+        "type": "object", "additionalProperties": false, "required": ["event"],
+        "properties": {
+          "event": {
+            "type": "object", "additionalProperties": false,
+            "required": ["repository", "branch", "scope", "from", "to", "rewrite", "observedVisitKey", "revision", "cacheDirectory"],
+            "properties": {
+              "repository": { "type": "string" }, "branch": { "type": "string" },
+              "scope": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "from": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
+              "to": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
+              "rewrite": { "type": "boolean" }, "observedVisitKey": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }, "cacheDirectory": { "type": "string" }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object", "additionalProperties": false, "required": ["repository", "branch", "handled"],
+        "properties": { "repository": { "type": "string" }, "branch": { "type": "string" },
+          "handled": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" } }
+      },
+      "outcomes": ["acknowledged", "failure"]
+    }
+  ]
+}

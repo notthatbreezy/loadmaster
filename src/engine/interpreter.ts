@@ -416,16 +416,27 @@ export async function runPinnedBundle(
   }
 
   const actions = options.actions ?? createBuiltinActionRegistry();
-  const initialInput: JsonValue =
-    bundle.root.initialInput !== undefined
-      ? evaluateBinding(bundle.root.initialInput, {
-          inputs: inputsObj,
-          input: inputsObj,
-          states: {},
-        })
-      : inputsObj;
-
   try {
+    for (const machine of [bundle.root, ...Object.values(bundle.submachines).map((s) => s.definition)]) {
+        for (const state of Object.values(machine.states)) {
+          if (state.type !== "action") continue;
+          const action = actions.get(state.action);
+          const pin = bundle.actionIdentities?.[state.action];
+          if (!action || (action.identity && JSON.stringify(pin) !== JSON.stringify(action.identity)) || (pin && !action.identity)) {
+            throw new Error(`Required action "${state.action}" is missing or changed from its pinned identity.`);
+          }
+          action.assertIntegrity?.();
+        }
+  }
+  const initialInput: JsonValue =
+        bundle.root.initialInput !== undefined
+          ? evaluateBinding(bundle.root.initialInput, {
+              inputs: inputsObj,
+              input: inputsObj,
+              states: {},
+            })
+          : inputsObj;
+
     const result = await executeMachine({
       def: bundle.root,
       bundle,
@@ -435,6 +446,7 @@ export async function runPinnedBundle(
       runtime,
       traceStore,
       actions,
+      sessionId,
       wakeOwningSession: options.wakeOwningSession,
       githubClient: options.githubClient,
       ...(options.playbooks ? { playbooks: options.playbooks } : {}),
@@ -490,6 +502,7 @@ async function executeMachine(params: {
   readonly runtime: WorkflowRuntimeAdapter;
   readonly traceStore: TraceStore;
   readonly actions: ReadonlyMap<string, BuiltinActionDefinition>;
+  readonly sessionId: string;
   readonly wakeOwningSession: (
     prompt: string,
     options?: { deliveryMode?: WakeDeliveryMode },
@@ -646,8 +659,9 @@ async function executeMachine(params: {
       case "action": {
         const actionDef = actions.get(state.action);
         if (!actionDef) {
-          throw new Error(`Unknown built-in action "${state.action}" in state "${currentStateId}".`);
+          throw new Error(`Unknown action "${state.action}" in state "${currentStateId}".`);
         }
+        actionDef.assertIntegrity?.();
 
         const rawWith: JsonValue = state.with ? evaluateBinding(state.with, scope) : currentInput;
 
@@ -678,6 +692,7 @@ async function executeMachine(params: {
               isJsonObject(validated.value) ? validated.value : {},
               {
                 runId: runtime.runId,
+                sessionId: params.sessionId,
                 visitKey,
                 signal: runtime.signal,
                 now,
@@ -1721,6 +1736,7 @@ async function executeMachine(params: {
           runtime,
           traceStore,
           actions,
+          sessionId: params.sessionId,
           wakeOwningSession,
           githubClient,
           ...(playbooks ? { playbooks } : {}),

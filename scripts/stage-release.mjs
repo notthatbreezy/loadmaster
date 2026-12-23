@@ -17,6 +17,12 @@ export function releaseFiles() {
     }
   }
   files.set("extension.mjs", fs.readFileSync(path.join(root, "dist", "extension.mjs")));
+  files.set("action-admin.mjs", fs.readFileSync(path.join(root, "dist", "action-admin.mjs")));
+  files.set(path.join("action-api", "contract.ts"), fs.readFileSync(path.join(root, "src", "actions", "contract.ts")));
+  addTree(path.join(root, "dist", "examples"), "action-examples");
+  files.set(path.join("action-api", "README.md"), Buffer.from("# Public action API\n\nCopy `contract.ts` for compile-time types. See [Custom TypeScript actions](../docs/reference/custom-actions.md) and [Git branch review watch](../docs/how-to/git-branch-watch.md).\n"));
+  files.set(path.join("docs", "reference", "custom-actions.md"), fs.readFileSync(path.join(root, "docs", "reference", "custom-actions.md")));
+  files.set(path.join("docs", "how-to", "git-branch-watch.md"), fs.readFileSync(path.join(root, "docs", "how-to", "git-branch-watch.md")));
   addTree(path.join(root, "dist", "canvas"), "canvas");
   for (const name of fs.readdirSync(path.join(root, "workflows")).sort()) {
     if (/\.ya?ml$/.test(name)) files.set(path.join("workflow-seeds", name), fs.readFileSync(path.join(root, "workflows", name)));
@@ -24,7 +30,7 @@ export function releaseFiles() {
   addTree(path.join(root, "playbooks"), "playbooks");
   files.set("THIRD_PARTY_NOTICES.md", fs.readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md")));
   for (const [name, bytes] of files) {
-    if (/\.(?:mjs|js|css|html|md|ya?ml)$/.test(name)) {
+    if (/\.(?:mjs|js|ts|json|css|html|md|ya?ml)$/.test(name)) {
       files.set(name, Buffer.from(bytes.toString("utf8").replace(/\r+\n/g, "\n")));
     }
   }

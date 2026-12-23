@@ -407,9 +407,24 @@ export function WorkflowView(props: {
                     </span>
                   )}
                   {activeAudit.actionsUsed.map((act) => (
-                    <span key={act} className="lm-badge">{act}</span>
+                    <span key={act} className={activeAudit.executableActions?.[act] ? "lm-badge failed" : "lm-badge"}
+                      title={activeAudit.executableActions?.[act]
+                        ? `Executable third-party action; full local privileges; SHA-256 ${activeAudit.executableActions[act].digest}`
+                        : undefined}>
+                      {activeAudit.executableActions?.[act] ? `Executable: ${act}` : act}
+                    </span>
                   ))}
                 </div>
+                {activeAudit.executableActions && (
+                  <div className="lm-muted" style={{ marginTop: 8, fontSize: 12 }}>
+                    Installed executable actions have full local privileges. YAML approval grants no plugin trust.
+                    {Object.entries(activeAudit.executableActions).map(([name, identity]) => (
+                      <div key={name} style={{ overflowWrap: "anywhere" }}>
+                        {name}: {identity.pluginId}@{identity.version}; trust {identity.trustMode}; SHA-256 {identity.digest}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </aside>

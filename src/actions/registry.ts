@@ -20,6 +20,7 @@ export type WakeDeliveryMode = "immediate" | "enqueue";
 
 export interface ActionExecutionContext {
   readonly runId: string;
+  readonly sessionId?: string;
   readonly visitKey: string;
   readonly signal?: AbortSignal;
   readonly now?: () => number;
@@ -41,7 +42,10 @@ export interface BuiltinActionDefinition {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: JsonSchemaObject;
+  readonly outputSchema?: JsonSchemaObject;
   readonly outcomes: readonly string[];
+  readonly identity?: import("../definition/types.js").PinnedActionIdentity;
+  readonly assertIntegrity?: () => void;
   readonly execute: (input: JsonObject, ctx: ActionExecutionContext) => Promise<ActionResult>;
 }
 
